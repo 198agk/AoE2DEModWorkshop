@@ -23,7 +23,7 @@
   <a href="https://www.bilibili.com/opus/1275265241515556867">B 站专栏</a>
 </p>
 
-一款用于修改《帝国时代2决定版》数据的工具。本软件借 AI 协助开发，模型是 **Deepseek-V4.1-Flash**。
+一款用于修改《帝国时代2决定版》数据模组的工具。本软件借 AI 协助开发，模型是 **Deepseek-V4.1-Flash**。
 
 目前大多数功能都处于测试阶段 —— 因为没啥人用，需要更多测试数据和反馈报告，才能持续优化完善。欢迎试用，遇到问题请带截图或录屏开 [issue](https://github.com/198agk/AoE2DEModWorkshop/issues)。
 
