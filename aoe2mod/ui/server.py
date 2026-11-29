@@ -109,6 +109,23 @@ _QUIET_ERRORS = ("AIError", "IntentError", "ModError", "ValueError", "RuntimeErr
                  "_BadId")
 
 
+#: Name this writer gives the effect record that grants a unit to a
+#: civilization.  The prefix shows up in the data editor and in the effect
+#: list, so it reads as the product, not as the harness it was written in.
+ENABLE_NAME_FMT = "WorkshopEnable%d"
+#: Prefixes a previous build wrote.  Records carrying one of these are still
+#: recognised, so an edit made yesterday can be reused or taken back today
+#: instead of a second carrier being stacked on top of the first one.
+LEGACY_ENABLE_NAME_FMTS = ("DshEnable%d",)
+
+
+def enable_names(uid):
+    """``(current, legacy)`` names for the carrier of unit ``uid``."""
+    uid = int(uid)
+    legacy = tuple(f % (uid,) for f in LEGACY_ENABLE_NAME_FMTS)
+    return ENABLE_NAME_FMT % (uid,), legacy
+
+
 def _sentence(exc):
     """The text a player should read for this exception.
 
@@ -300,6 +317,18 @@ class App(object):
         # material and key rows merged into two tables, while these are whole
         # picture files written one for one.
         self._slides = {}
+        # {string id: text} for SHIPPED rows this session REWRITES in place.
+        #
+        # A new id is the right answer for a name nobody uses yet, but it is the
+        # wrong answer for the long 说明 the game already prints: that text hangs
+        # off an id the .dat points at directly (a unit's tooltip is its
+        # `LanguageDLLName` + 21000, a technology's is its description id +
+        # 20000), so a fresh id would be a row nothing reads.  The modded table is
+        # merged ON TOP of the game's own table, so writing the SAME id there
+        # replaces the line for as long as the mod is enabled -- which is what
+        # "change this description" has to mean.  Kept apart from
+        # `_new_strings` because that map is the one that allocates ids.
+        self._string_overrides = {}
 
     def _gen_bump(self):
         """Declare every offset-based index stale.  See `self._gen`."""
@@ -1637,10 +1666,10 @@ class App(object):
         moved or deleted by a card edit.
         """
         import struct
-        want = "DshEnable%d" % (uid,)
+        want, legacy = enable_names(uid)
         spans, _pos = PP.effect_spans(buf, eff_start, eff_end)
         for sp in spans:
-            if sp.get("name") != want or sp.get("count") != 1:
+            if sp.get("name") not in ((want,) + legacy) or sp.get("count") != 1:
                 continue
             ty, a, b, _c, _d = struct.unpack_from("<Bhhhf", buf, sp["cmd_start"])
             if ty == 2 and a == uid and b == 1:
@@ -1691,7 +1720,7 @@ class App(object):
         from aoe2mod.dat.techfields import read_tech_fields
         from aoe2mod.dat.unitfields import Rec
         from aoe2mod.intent import datgrant as DG
-        name = "DshEnable%d" % (uid,)
+        name = enable_names(uid)[0]
         img = PP.effect_bytes(name, [DG.enable_command(uid)])
         esteps = [(eff_start, 4, struct.pack("<i", eff_count + 1)),
                   (eff_end, 0, img)]
@@ -1888,7 +1917,7 @@ class App(object):
         # says "this civilization may build this unit" -- and it names no box and
         # no building, so a second copy says exactly what the first one says.
         # Measured 2026-11-12: pressing unit 5 onto boxes 5, 6 and 7 left THREE
-        # effects all named `DshEnable5` and three identical clones of tech 332,
+        # effects all named `WorkshopEnable5` and three identical clones of tech 332,
         # 108 bytes each, 324 bytes of nothing.  A re-press on the same box added
         # a fourth.  So the buffer is asked first and the carrier is only built
         # when this unit has none.
@@ -4797,6 +4826,14 @@ class App(object):
                 # session reports the picture through `slides` instead.
                 if note.get("op") == "slide":
                     continue
+                # A rewritten 说明 is NOT skipped here on purpose.  It carries
+                # `op: "prose"`, which `_subject_of` and `_intent_of` read to
+                # name the record and to ship a `string.over` intent -- the
+                # rebuild needs it in this list or a prose-only mod would come
+                # back with 「没有留下当初的改动」.  What it must never look like
+                # is a `unit.field`, and the two branches above/below are what
+                # keep that apart.
+
                 # `op` keeps a record add/remove out of the field-write rows:
                 # they share (civ, unit) with the field edits of the same record
                 # and merging them made 「复制单位 83」 vanish behind a row that
@@ -4846,7 +4883,11 @@ class App(object):
         # With every step taken back the buffer IS the game file again, so the
         # "unsaved changes" warning must stop firing.  Anything left over means
         # the player built a mod from an earlier batch (see `save_session`).
-        self._sess_dirty = bool(self._hist_at)
+        # Not `bool(self._hist_at)` any more: a step that only rewrote a 说明
+        # leaves history behind with the .dat untouched (see
+        # `_hist_touches_dat`), and 保存 reads this flag to decide whether the
+        # mod needs to carry the file at all.
+        self._sess_dirty = self._hist_touches_dat()
         self._hist_rebuild_edits()
         out = self.hist_state()
         out.update(self._session_counts())
@@ -4877,7 +4918,7 @@ class App(object):
         step = hist[at]
         self._hist_apply(step, "after")
         self._hist_at = at + 1
-        self._sess_dirty = True
+        self._sess_dirty = self._hist_touches_dat()
         self._hist_rebuild_edits()
         out = self.hist_state()
         out.update(self._session_counts())
@@ -4957,9 +4998,23 @@ class App(object):
                     (self._slides or {}).pop(w["slide"], None)
                 else:
                     self._slides[w["slide"]] = w[side]
+        # THE 说明 HALF OF THE STEP, same shape again: a rewritten tooltip row
+        # lives in `self._string_overrides`, not in the .dat buffer, because it
+        # never touches a .dat byte at all -- the paragraph hangs off an id the
+        # file already points at, and the modded table is what replaces it.
+        # `before` is None on the first rewrite of a record whose row does not
+        # ship (a 树 or a 鱼 has no tooltip), and putting that back means
+        # DROPPING the key, or the mod would keep shipping a paragraph the
+        # player just took back.
+        for w in writes:
+            if "over" in w:
+                if w[side] is None:
+                    (self._string_overrides or {}).pop(w["over"], None)
+                else:
+                    self._string_overrides[w["over"]] = w[side]
         order = list(writes) if side == "after" else list(reversed(writes))
         for w in order:
-            if "slide" in w:
+            if "slide" in w or "over" in w:
                 continue
             packed = w[side]
             cut = len(w["after"] if side == "before" else w["before"])
@@ -5003,7 +5058,28 @@ class App(object):
                 self.tk._raw = bytes(buf)
 
 
+    def _hist_touches_dat(self):
+        """Does any step still standing in the history move a `.dat` byte?
+
+        `_sess_dirty` claims "the file has changed", and 保存 reads it to decide
+        whether the mod needs to carry the `.dat` at all.  A step made of a
+        rewritten 说明 (or a repainted sprite, or a menu file) moves no byte, so
+        undo/redo cannot set the flag from `_hist_at` any more -- a session that
+        rewrote one tooltip and undid it would otherwise ship 93 MB of file that
+        differs in nothing.
+        """
+        for writes in (getattr(self, "_hist", None) or [])[:self._hist_at]:
+            for w in writes:
+                if w.get("over") is not None or "slide" in w or "panel" in w:
+                    continue
+                return True
+        return False
+
     def _session_counts(self):
+        # A rewritten 说明 is pending WORK but not a pending EDIT: it writes no
+        # .dat byte, so it has no field row.  Counted separately so the header
+        # can say 「已改 N 项」 about the edits and still know there is a save to
+        # make.
         return {"dirty": self.session_dirty,
                 "pending": len(self.pending_edits()),
                 "bytes": len(self._sess) if self._sess is not None else 0}
@@ -5039,14 +5115,19 @@ class App(object):
             return
         c["d"] = stored
 
-    def _stamp_write(self, out):
+    def _stamp_write(self, out, touches_dat=True):
         """Fill in the counters every accepted write reports back.
 
         The 撤回/重做 buttons are enabled from these, so a write that forgot them
         would leave a fresh change un-undoable until the next poll -- and the
         player would press 撤回 and be told there is nothing to take back.
         """
-        out["session_dirty"] = True
+        # `touches_dat` is False for the one write that moves no .dat byte: a
+        # rewritten 说明 lives in the modded string table, and claiming the file
+        # changed would make 保存 ship a 93 MB copy that differs in nothing.
+        if touches_dat:
+            self._sess_dirty = True
+        out["session_dirty"] = self.session_dirty
         out["pending"] = len(self.pending_edits())
         hist = self.hist_state()
         out["undo"] = hist["undo"]
@@ -5930,6 +6011,10 @@ class App(object):
         self._hist = []
         self._hist_at = 0
         self._hist_group = None
+        # The rewritten 说明 rows are session state too.  Leaving them behind
+        # would put the abandoned wording into the NEXT mod this session saves,
+        # and the player has no button that could take it back.
+        self._string_overrides = {}
         # KEEP THE INDEXES, DROP WHAT THEY CACHED.  Undo restores the original
         # bytes, which are the same 93 MB at the same offsets -- every record
         # start in `_field_index` is still correct, so throwing the index away
@@ -6005,6 +6090,7 @@ class App(object):
         return {"ok": True, "pending": len(self.pending_edits()),
                 "intents": [_intent_of(e) for e in self.pending_edits()]}
 
+
     def new_string_id(self, text):
         """Allocate (or reuse) a string id carrying ``text`` for this session.
 
@@ -6029,11 +6115,28 @@ class App(object):
         self.tk._index = None
         return sid
 
+    def _prose_count(self):
+        """How many SHIPPED 说明 rows this session rewrote.
+
+        NOT a pending-edit count: every rewrite also leaves a note in `_edits`
+        (`op: "prose"`), so `pending_edits()` already counts it.  This answers
+        the different question "how many table rows will this mod overwrite".
+        """
+        return len(getattr(self, "_string_overrides", None) or {})
+
     def string_files(self):
-        """``{mod relative path: bytes}`` for the rows this session added."""
-        if not self._new_strings:
+        """``{mod relative path: bytes}`` for the rows this session writes.
+
+        Two kinds of row, one file: ids this session ADDED (a name nobody used
+        before) and ids it OVERWRITES (the long 说明 the .dat already points at).
+        They cannot be two files -- the modded table is one path per locale, and
+        whichever write landed second would replace the first.
+        """
+        added = dict(self._new_strings or {})
+        added.update(self._string_overrides or {})
+        if not added:
             return {}
-        entries = sorted(self._new_strings.items())
+        entries = sorted(added.items())
         return S.build_files(self.tk.game_root, entries)
 
     def save_session(self, title=None, keep=False, install=False):
@@ -6078,6 +6181,11 @@ class App(object):
         # so it produces no pending edit either -- the guard below would answer
         # "还没有任何改动" to a session whose whole point was a new picture.
         slides = len(self._slides or {})
+        # A REWRITTEN 说明 arrives in `edits` like any other change (its note has
+        # `op: "prose"`), so the guard needs no separate counter -- but the note
+        # moves NO .dat byte, which is why the mod it produces is the string
+        # table alone.  That branch is in `emit_data_mod`'s `dat_bytes is None`
+        # path below, driven by `same_as_game`.
         if not edits and not pictures and not panels and not slides:
             return {"ok": False, "error": "还没有任何改动，不用保存"}
         import os as _os
@@ -6355,10 +6463,15 @@ class App(object):
         # icons are: no .dat byte moved, so the close guard would let it go.
         slides = [{"file": os.path.basename(k)[:-4]}
                   for k in sorted(self._slides or {})]
+        prose = [{"sid": sid, "text": text}
+                 for sid, text in sorted(
+                     (getattr(self, "_string_overrides", None) or {}).items())]
         return {"ok": True, "dirty": self.session_dirty,
                 "bytes": len(self._sess),
                 "pending": len(self.pending_edits()) + len(pics)
-                + len(self._panel_files or {}) + len(slides),
+                + len(self._panel_files or {}),
+                "prose": prose,
+                "prose_count": len(prose),
                 "edits_pending": len(self.pending_edits()),
                 "pictures": pics,
                 "picture_count": len(pics),
@@ -6814,7 +6927,11 @@ class App(object):
                 "bytes": rec["end"] - rec["start"],
                 "field_count": len(allf),
                 "groups": groups, "fields": rows,
-                "shown": len(rows)}
+                "shown": len(rows),
+                # The paragraph the game derives from the id above.  Not a field:
+                # no .dat byte holds it, so it cannot appear in `fields` and the
+                # editor has to draw it as its own thing.
+                "prose": self._prose_rows("unit", allf)}
 
     def _field_census(self):
         """Which integers does the shipped data actually store, per field tail?
@@ -7456,7 +7573,8 @@ class App(object):
                 "start": rec["start"], "end": rec["end"],
                 "bytes": rec["end"] - rec["start"],
                 "field_count": len(allf),
-                "groups": groups, "fields": rows, "shown": len(rows)}
+                "groups": groups, "fields": rows, "shown": len(rows),
+                "prose": self._prose_rows("tech", allf)}
 
     # ---- giving a record a picture of its own ---------------------------
     #
@@ -7979,12 +8097,54 @@ class App(object):
     # WORDS instead: it allocates (or reuses) a string id carrying them and
     # points the record at that id, so 「显示的名字」 and 「这段文字」 stop being
     # two separate jobs.
+    # WHY 4000 AND NOT 512: 512 was never the engine's limit, it was the size of
+    # a row this tool CREATED.  A description is a paragraph -- the shipped
+    # 说明 for a technology runs to several hundred characters with line breaks
+    # inside it -- and a fresh row can be as long as the table line can be
+    # (there is no fixed width; the id points into a text file).  512 was
+    # measured against nothing and turned 改文字 into a box a real description
+    # did not fit in.  4000 is a sanity bound for a misplaced paste, not a
+    # format rule, and the panel counts characters against the same number.
+    TEXT_LIMIT = 4000
+
     TEXT_FIELDS = {
         "unit": ("LanguageDLLName", "LanguageDLLCreation",
                  "LanguageDLLHelp", "LanguageDLLHotKeyText"),
         "tech": ("LanguageDLLName", "LanguageDLLDescription",
                  "LanguageDLLHelp", "LanguageDLLTechTree"),
     }
+
+    #: Which string id the LONG 说明 of a record hangs off.  The .dat stores one
+    #: number per column and the game DERIVES the paragraph from it: a unit's
+    #: tooltip is `LanguageDLLName + 21000` (and its `LanguageDLLCreation + 20000`
+    #: lands on the same row), a technology's is `LanguageDLLName + 21000` (its
+    #: `LanguageDLLDescription + 20000` lands there too).  Measured on the shipped
+    #: zh table 2026-11-28: unit 74 民兵 → 26079, unit 38 骑士 → 26068, unit 83
+    #: 村民 → 26121, tech 22 织布机 → 28022, tech 93 弹道学 → 28093.
+    #:
+    #: NO .dat FIELD POINTS AT THESE IDS, which is exactly why they cannot be
+    #: allocated: a fresh id would be a row nothing reads.  The engine merges
+    #: `key-value-modded-strings-utf8.txt` ON TOP of its own table, so writing the
+    #: SAME number there replaces the line for as long as the mod is enabled.
+    PROSE_OFFSETS = {
+        "LanguageDLLName": 21000,
+        "LanguageDLLCreation": 20000,
+        "LanguageDLLDescription": 20000,
+    }
+    PROSE_COLUMNS = {
+        "unit": ("LanguageDLLName", "LanguageDLLCreation"),
+        "tech": ("LanguageDLLName", "LanguageDLLDescription"),
+    }
+
+    def _prose_id(self, column, value):
+        """`LanguageDLLName`, 5079 -> 26079.  None when nothing is derivable."""
+        off = self.PROSE_OFFSETS.get(str(column or ""))
+        if off is None:
+            return None
+        try:
+            return int(value) + off
+        except (TypeError, ValueError):
+            return None
 
     def _text_of(self, sid):
         """The words a string id stands for, as this session currently sees them.
@@ -7998,6 +8158,9 @@ class App(object):
             sid = int(sid)
         except (TypeError, ValueError):
             return ""
+        over = getattr(self, "_string_overrides", None) or {}
+        if sid in over:
+            return over[sid]
         new = getattr(self.tk, "_new_text", None) or {}
         if sid in new:
             return new[sid]
@@ -8036,9 +8199,10 @@ class App(object):
         text = str(text or "").strip()
         if not text:
             return {"ok": False, "error": "要填一段文字"}
-        if len(text) > 512:
+        if len(text) > self.TEXT_LIMIT:
             return {"ok": False,
-                    "error": "一段文字最多 512 个字，收到 %d 个" % (len(text),)}
+                    "error": "一段文字最多 %d 个字，收到 %d 个" % (
+                        self.TEXT_LIMIT, len(text))}
         meta = (TL if kind == "tech" else FL).meta_for(field)
         label = meta.get("zh") or field
         base = self.session_raw()
@@ -8149,6 +8313,153 @@ class App(object):
         # words before 保存成 mod.
         self._resync_display_ids()
         self._stamp_write(out)
+        out["hint"] = "已记在内存里，改完点「保存成 mod」一次写盘"
+        return out
+
+    def _prose_rows(self, kind, fields):
+        """The long 说明 rows this record has, with the words they say today.
+
+        Both columns a record can carry land on ONE row (unit: Name+21000 and
+        Creation+20000 are the same tooltip), so duplicates are dropped by id --
+        two identical editors for one paragraph would be a bug the player sees.
+        """
+        rows, seen = [], set()
+        for column in self.PROSE_COLUMNS[kind]:
+            f = fields.get(column)
+            if f is None:
+                continue
+            sid = self._prose_id(column, f.get("value"))
+            if sid is None or sid in seen:
+                continue
+            seen.add(sid)
+            rows.append({"column": column, "sid": sid,
+                         "text": self._text_of(sid),
+                         # The shipped row, not what this session says: the pane
+                         # offers 「恢复原文」 only when the two differ.
+                         "shipped": (self._strings() or {}).get(sid, "") or "",
+                         "overridden": sid in (getattr(
+                             self, "_string_overrides", None) or {}),
+                         "label": "长说明"})
+        return rows
+
+    # ---- the LONG 说明: the paragraph the .dat only points AT ------------
+    #
+    # WHY THIS IS A SECOND DOOR.  `set_record_text` writes words into a column
+    # that holds a string id, which works for the columns the game prints
+    # verbatim (a name, a one-line help).  The tooltip a player actually reads is
+    # not one of those: unit 74's 「生产<b>民兵<b> (<cost>)…」 is row 26079 and NO
+    # .dat field holds 26079 -- the game computes it as `LanguageDLLName +
+    # 21000`.  So "rewrite the description" cannot allocate an id: it has to
+    # write the SAME number the engine already looks up, which is exactly what
+    # the modded table is for.  Nothing here touches a .dat byte.
+    def record_prose(self, kind, record, column="", text="", civ="", dry=True):
+        """Rewrite one record's long 说明 in place, or put the shipped one back.
+
+        `text` empty means 恢复原文: the override is dropped and the engine reads
+        its own row again.  `dry` allocates and stores nothing.
+        """
+        from aoe2mod.game import fieldlabels as FL
+        from aoe2mod.game import techlabels as TL
+        tk = self.tk
+        tk._ensure()
+        civs = tk._civs
+        kind = str(kind or "unit").strip().lower()
+        if kind not in ("unit", "tech"):
+            return {"ok": False, "error": "kind 只能写 unit 或 tech"}
+        columns = self.PROSE_COLUMNS[kind]
+        column = str(column or "").strip() or columns[0]
+        if column not in columns:
+            return {"ok": False,
+                    "error": "「%s」背后没有长说明；能改的是 %s" % (
+                        column, "、".join(columns))}
+        text = str(text or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+        if len(text) > self.TEXT_LIMIT:
+            return {"ok": False,
+                    "error": "一段文字最多 %d 个字，收到 %d 个" % (
+                        self.TEXT_LIMIT, len(text))}
+        if kind == "tech":
+            try:
+                tid = int(record)
+            except (TypeError, ValueError):
+                return {"ok": False,
+                        "error": "科技编号要是数字，收到的是 %r" % (record,)}
+            rec = self._tech_index().get(tid)
+            if rec is None:
+                return {"ok": False, "error": "没有第 %d 号科技" % (tid,)}
+            fr = self._tech_fields_of(rec).get(column)
+            if fr is None:
+                return {"ok": False,
+                        "error": "这条科技里没有叫 %s 的字段" % (column,)}
+            _e = self._semantic().techs.get(tid)
+            name = ((_e.zh or _e.en) if _e is not None else "") or ""
+            value, rec_id = int(fr["value"]), tid
+        else:
+            try:
+                uid = int(record)
+            except (TypeError, ValueError):
+                return {"ok": False,
+                        "error": "单位编号要是数字，收到的是 %r" % (record,)}
+            civ_all, civ_index, ref, _fell = self._unit_read_ref(
+                tk, civs, uid, civ)
+            if ref is None:
+                return self._unit_missing(tk, civs, uid, civ)
+            fr = self._fields_of(ref).get(column)
+            if fr is None:
+                return {"ok": False,
+                        "error": "这条单位里没有叫 %s 的字段" % (column,)}
+            name = (self._fields_of(ref).get("Name") or {}).get("value") or ""
+            value, rec_id = int(fr["value"]), uid
+        sid = self._prose_id(column, value)
+        if sid is None:
+            return {"ok": False,
+                    "error": "「%s」这一栏推不出长说明编号，写不了" % (column,)}
+        meta = (TL if kind == "tech" else FL).meta_for(column)
+        label = meta.get("zh") or column
+        now = self._text_of(sid)
+        # A clear with nothing to clear would push an empty step onto the undo
+        # log: 撤销 would then appear to do something and change no words.
+        if not text and sid not in (self._string_overrides or {}):
+            return {"ok": False,
+                    "error": "这一行本来就是游戏自己印的原文，不用恢复"}
+        if text == now:
+            return {"ok": False, "error": "这段文字已经在这条记录上了"}
+        out = {"ok": True, "kind": kind, "record": rec_id, "name": name,
+               "column": column, "label": "长说明",
+               "field": column, "field_label": label,
+               "string_id": sid, "was_text": now,
+               "shipped_text": (self._strings() or {}).get(sid, "") or "",
+               "text": text, "clears": not text,
+               # Said plainly because it is unusual: every other write in this
+               # editor moves a .dat byte, and this one deliberately does not.
+               "changes_dat": False}
+        if dry:
+            out["dry"] = True
+            out["hint"] = ("保存时会把游戏自己那一行换成这段话" if text else
+                           "保存时会把这段话撤掉，游戏自己那一行又会出现")
+            out["session_dirty"] = self.session_dirty
+            out["pending"] = len(self.pending_edits())
+            return out
+        before = (self._string_overrides or {}).get(sid)
+        if text:
+            self._string_overrides[sid] = text
+        else:
+            self._string_overrides.pop(sid, None)
+        note = {"civ": "*", "civ_all": kind == "unit", "copies": 1,
+                "field": column, "label": "长说明", "op": "prose",
+                "kind": "prose", "sid": sid, "column": column,
+                "text": text, "was_text": now,
+                "was": _clip_text(now, 20),
+                "now": _clip_text(text, 20) or "（原文）"}
+        note["unit" if kind == "unit" else "tech"] = rec_id
+        note["unit_name" if kind == "unit" else "tech_name"] = name
+        self._hist_begin()
+        if self._hist_group is not None:
+            self._hist_group.append({"over": sid, "before": before,
+                                     "after": text or None, "note": note})
+        self._hist_commit()
+        # `touches_dat=False`: this write moved no `.dat` byte, and claiming it
+        # did would make 保存 ship a 93 MB copy that differs in nothing.
+        self._stamp_write(out, touches_dat=False)
         out["hint"] = "已记在内存里，改完点「保存成 mod」一次写盘"
         return out
 
@@ -9470,7 +9781,7 @@ class App(object):
         # 「作者不能是空的」.  Measured 2026-10-30: `_probe/test_sprite_target.py`
         # and `_probe/test_bytes_match_reference.py` both broke that way the
         # moment the shipped exe started running this engine.  The page sends
-        # "dsh" itself, so this only ever decides for callers that say nothing.
+        # an author itself, so this only ever decides for callers that say nothing.
         author = author or AV.AUTHOR
         if title_auto and title:
             title = E.fit_auto_title(title)
@@ -9484,12 +9795,27 @@ class App(object):
             # 2026-10-31, a suite that builds eleven cases then reads the .dat
             # out of `built` was reading whichever one happened to run last.
             out_dir = os.path.join(_out_root(), _safe_dir(title or "mod"))
-        if len(intents) == 1:
-            r = self.tk.build(intents[0], out_dir, title=title, author=author,
-                              description=description, overwrite=True)
-        else:
-            r = self.tk.build_bundle(intents, out_dir, title=title, author=author,
-                                     description=description, overwrite=True)
+        # A build is seventeen seconds of work (measured 2026-11-28: 1.1 s
+        # parse of the cached data, 10.3 s compile of which 5.4 s is the
+        # verification re-parse, 0.7 s write, 5.3 s re-parse after the write).
+        # Reported as four named stages weighted by those measurements, because
+        # there is no single byte counter that covers a compile and a write.
+        from aoe2mod import jobs as J
+        bar = J.begin_steps("build", "生成中", [("解析数据", 12), ("编译", 58),
+                                              ("写盘", 6), ("校验", 24)])
+        try:
+            if len(intents) == 1:
+                r = self.tk.build(intents[0], out_dir, title=title, author=author,
+                                  description=description, overwrite=True,
+                                  progress=bar)
+            else:
+                r = self.tk.build_bundle(intents, out_dir, title=title, author=author,
+                                         description=description, overwrite=True,
+                                         progress=bar)
+        except Exception as exc:                   # noqa: BLE001
+            bar.failed("%s: %s" % (type(exc).__name__, exc))
+            raise
+        bar.done()
         installed = ""
         if install:
             # The native engine installs as part of the build
@@ -9499,9 +9825,15 @@ class App(object):
             # actually used, which is not always the one passed in: a
             # `title_auto` title is trimmed to the engine's 100-byte limit.
             _name = title or (r.get("info") or {}).get("Title") or ""
-            got = self.tk.install(r["mod_dir"], name=_name, title=_name,
-                                  enabled=True, position=0, overwrite=True,
-                                  profile_root=profile_root)
+            ibar = J.begin_steps("install", "装回游戏", [("装回游戏", 1)])
+            try:
+                got = self.tk.install(r["mod_dir"], name=_name, title=_name,
+                                      enabled=True, position=0, overwrite=True,
+                                      profile_root=profile_root, progress=ibar)
+            except Exception as exc:               # noqa: BLE001
+                ibar.failed("%s: %s" % (type(exc).__name__, exc))
+                raise
+            ibar.done()
             installed = got.get("mod_dir") or ""
         return self._build_reply(r, installed=installed,
                                  intents=intents)
@@ -9663,10 +9995,17 @@ class App(object):
         under its folder name; `title` defaults to `name` so a caller that only
         knows one value keeps the old behaviour.
         """
-        r = self.tk.install(mod_dir, name=name,
-                            title=(name if title is None else title),
-                            enabled=enabled, position=position, overwrite=True,
-                            profile_root=profile_root)
+        from aoe2mod import jobs as J
+        bar = J.begin_steps("install", "装回游戏", [("装回游戏", 1)])
+        try:
+            r = self.tk.install(mod_dir, name=name,
+                                title=(name if title is None else title),
+                                enabled=enabled, position=position, overwrite=True,
+                                profile_root=profile_root, progress=bar)
+        except Exception as exc:                   # noqa: BLE001
+            bar.failed("%s: %s" % (type(exc).__name__, exc))
+            raise
+        bar.done()
         return {"ok": True, "installed": r}
 
     def set_mod_info(self, name, title=None, author=None, description=None):
@@ -10143,11 +10482,24 @@ class App(object):
         with the parse caches warm and 50 s on the first call of a process --
         hence a button per mod, never a page load.
         """
-        return self.tk.upgrade_apply(
-            name=name, mod_dat=mod_dat, out_dir=out_dir, title=title,
-            base_dat=base_dat, new_dat=new_dat, install=install,
-            profile_root=profile_root, official_wins=official_wins,
-            force=force)
+        # A key of its own: `upgrade` already belongs to the CHECK, and the
+        # two must not share a slot -- a check finishing while an apply runs
+        # would hand the bar the other run's percent (`jobs` has one slot per
+        # key by design).
+        from aoe2mod import jobs as J
+        bar = J.begin_steps("upgrade-apply", "更新模组",
+                            [("更新模组", 96), ("装回游戏", 4)])
+        try:
+            r = self.tk.upgrade_apply(
+                name=name, mod_dat=mod_dat, out_dir=out_dir, title=title,
+                base_dat=base_dat, new_dat=new_dat, install=install,
+                profile_root=profile_root, official_wins=official_wins,
+                force=force, progress=bar)
+        except Exception as exc:                   # noqa: BLE001
+            bar.failed("%s: %s" % (type(exc).__name__, exc))
+            raise
+        bar.done()
+        return r
 
     def rebuild(self, title, profile_root=None):
         """Rebuild a stale mod from the intents its record kept, then reinstall.
@@ -10171,9 +10523,39 @@ class App(object):
             return {"ok": False,
                     "error": "「%s」的记录里没有留下当初的改动，需要重新说一遍"
                              % title}
-        fs, others = _split_field_intents(intents)
+        # THREE KINDS NOW.  A rewritten 说明 carries an intent the field replay
+        # cannot use (no offset, no value) and the compiler cannot use either
+        # (no sentence resolves to "replace that string row"), so it is taken out
+        # before both and handed to its own replay.
+        # A rebuild is the batch button's unit of work: it re-emits a whole
+        # 12 MB data file and then copies it into the profile, and a player
+        # pressing 「重建并重装」 on nineteen rows deserves to see which row and
+        # how far into it.  The key is "build" on purpose -- the plain build path
+        # inside `self.build()` restarts the same slot, and `watchJob`'s seq rule
+        # follows the newer run rather than freezing on this one.
+        from aoe2mod import jobs as J
+        bar = J.begin_steps("build", "重建中", [("读回当初的改动", 6),
+                                               ("重新生成数据", 70),
+                                               ("写盘", 12), ("装回游戏", 12)])
+        prose = [i for i in (intents or ())
+                 if isinstance(i, dict) and i.get("intent") == "string.over"]
+        rest = [i for i in (intents or ()) if i not in prose]
+        fs, others = _split_field_intents(rest)
         out_dir = os.path.join(_out_root(), _safe_dir(title))
-        if fs and not others:
+        # Re-resolve the rewritten 说明 FIRST.  It writes no .dat byte, so it is
+        # independent of the two branches below and both of them pick it up
+        # through `_string_overrides` when they ship the table.
+        prose_applied, prose_refused = ([], [])
+        bar.at("读回当初的改动", 1.0)
+        bar.at("重新生成数据", 0.0)
+        if prose:
+            prose_applied, prose_refused = self._replay_prose(prose)
+        if prose and not fs and not others:
+            # A record that only rewrote a tooltip: the mod is the string table.
+            got = self._emit_replay(None, title=title, author=entry.get("author"),
+                                    description=entry.get("description"),
+                                    out_dir=out_dir, applied=[], refused=[])
+        elif fs and not others:
             # The whole record is field edits, and those never went through the
             # intent compiler -- they were written straight into the session
             # buffer.  `self.build()` would hand `unit.field` to `C.resolve()`
@@ -10202,18 +10584,37 @@ class App(object):
                 return built
             got = {"ok": True, "manifest": built["manifest"]}
         if not got.get("ok"):
+            bar.failed(str(got.get("error") or "重建失败"))
             return got
+        bar.at("写盘", 1.0)
         man = got["manifest"]
+        # The copy into the profile is its own second of work, and in the branch
+        # above the inner `self.build()` already finished this slot at 100 % --
+        # and `jobs.update` is a no-op once a job is finished, so marking
+        # 装回游戏 on it would leave the bar reading 100 % while the copy was
+        # still running (measured 2026-11-28: 100 % at 15.8 s, reply at 17.2 s).
+        # Re-begin the slot for the copy instead: the reply ends when the copy
+        # does, so the bar restarts at 0 for one second and then really is done.
+        bar = J.begin_steps("build", "重建中", [("装回游戏", 1)])
         installed = self.tk.install(man["mod_dir"], name=title, title=title,
                                     enabled=True, position=0, overwrite=True,
                                     profile_root=profile_root)
+        bar.done()
         # Same flat shape a fresh build answers in.  A rebuild used to reply with
         # `manifest` only, so a caller that asked "how many edits, how many
         # civilisations" got None for both even though the record's intents were
         # in hand -- measured 2026-10-31 in `_probe/test_rebuild_installs.py`.
         out = self._build_reply(man, installed=(installed or {}).get("mod_dir") or "",
                                 intents=intents)
-        out["replayed"] = got.get("replayed")
+        # The rewritten 说明 rows are part of "what came back", and they are the
+        # only kind that ships with no .dat: report them beside the field replay
+        # rather than letting the count read 0 for a mod that did change.
+        replayed = dict(got.get("replayed") or {})
+        if prose:
+            replayed["applied"] = (replayed.get("applied") or 0) + len(prose_applied)
+            replayed["refused"] = (replayed.get("refused") or []) + prose_refused
+            replayed["edits"] = (replayed.get("edits") or []) + prose_applied
+        out["replayed"] = replayed or got.get("replayed")
         out["installed_detail"] = installed
         out["title"] = title
         out["author"] = entry.get("author") or ""
@@ -10391,25 +10792,39 @@ class App(object):
         # a `.txt`: the parameter is "extra files beside the .dat", and passing
         # them here is what keeps the table and the bytes that point into it
         # from ever shipping apart.
+        # TWO KINDS OF ROW, ONE FILE.  The ids this rebuild allocated AND the
+        # shipped ids it rewrites land in the same modded table, because the
+        # emitter writes one map per relative path and a second call would
+        # replace the first.  string_files() merges them for 保存; this path
+        # replays from the PV records and has to do the same merge itself.
+        rows = dict(self._new_strings or {})
+        rows.update(getattr(self, "_string_overrides", None) or {})
         extra = {}
-        if self._new_strings:
+        if rows:
             try:
-                extra = S.build_files(tk.game_root,
-                                      sorted(self._new_strings.items())) or {}
+                extra = S.build_files(tk.game_root, sorted(rows.items())) or {}
             except Exception as exc:                       # noqa: BLE001
                 return {"ok": False,
                         "error": "重建时读不到字符串表，改了字的记录会显示成编号："
                                  "%s: %s" % (type(exc).__name__, exc)}
+        # `buf` is None for a rewrite-only rebuild: not one .dat byte moved, so
+        # shipping 93 MB of unchanged file would be the same mistake the icon
+        # build made (measured 2026-11-11).  The table alone is the mod.
         man = E.emit_data_mod(out_dir, buf, info, base_dir=tk.game_root,
                               overwrite=True, json_files=extra or None)
         # Read the file back.  A rebuild's whole promise is that the result opens
         # in the game, and the only cheap proof is that the engine's own parser
         # walks it to the last byte.
-        raw2, how2 = P.load_dat(man["dat"])
-        p2 = P.Parser(raw2)
-        with contextlib.redirect_stdout(io.StringIO()):
-            p2.parse()
-        man["reparse_ok"] = (p2.r.pos == len(raw2))
+        if man.get("dat"):
+            raw2, how2 = P.load_dat(man["dat"])
+            p2 = P.Parser(raw2)
+            with contextlib.redirect_stdout(io.StringIO()):
+                p2.parse()
+            man["reparse_ok"] = (p2.r.pos == len(raw2))
+        else:
+            # Nothing was written into the .dat, so there is nothing to re-read.
+            how2 = ""
+            man["reparse_ok"] = True
         man["reloaded_with"] = how2
         man["replayed_fields"] = len(applied)
         return {"ok": True, "manifest": man,
@@ -10417,6 +10832,59 @@ class App(object):
                              "edits": [{k: a[k] for k in
                                         ("field", "label", "was", "now")}
                                        for a in applied]}}
+
+    def _replay_prose(self, intents):
+        """Re-resolve each rewritten 说明 against TODAY'S file and re-apply it.
+
+        The stored id is not trusted: it is `column value + 21000` computed
+        against the file that was open months ago, and a patch that renumbers a
+        record moves it.  The COLUMN is the durable fact, so the id is derived
+        again here and the stored one is only the fallback for a record that no
+        longer exists at all.
+        """
+        import aoe2mod.dat.unitfields as _UF
+        UF_PROSE = _UF
+        applied, refused = [], []
+        for it in intents or ():
+            text = str(it.get("text") or "")
+            sid = None
+            kind = it.get("kind") or "unit"
+            try:
+                rec_id = int(it.get("record"))
+            except (TypeError, ValueError):
+                rec_id = None
+            if kind == "tech" and rec_id is not None:
+                rec = self._tech_index().get(rec_id)
+                fr = (self._tech_fields_of(rec).get(it.get("column"))
+                      if rec is not None else None)
+                if fr is not None:
+                    sid = self._prose_id(it.get("column"), fr["value"])
+            elif rec_id is not None:
+                for (_ci, u), r in self._unit_index().items():
+                    if u != rec_id:
+                        continue
+                    fr = UF_PROSE.fields_at(
+                        self.session_raw(), self.tk._parsed[3],
+                        r["start"]).get(it.get("column"))
+                    if fr is not None:
+                        sid = self._prose_id(it.get("column"), fr["value"])
+                        break
+            if sid is None:
+                try:
+                    sid = int(it.get("sid"))
+                except (TypeError, ValueError):
+                    sid = None
+            if sid is None:
+                refused.append({"intent": it,
+                                "error": "重建时找不到这条记录的长说明编号"})
+                continue
+            if text:
+                self._string_overrides[sid] = text
+            else:
+                self._string_overrides.pop(sid, None)
+            applied.append({"field": it.get("column") or "prose",
+                            "label": "长说明", "was": sid, "now": sid})
+        return applied, refused
 
     def _rebuild_fields(self, fs, title=None, author=None, description=None,
                         out_dir=None):
@@ -11220,6 +11688,20 @@ def make_handler(app):
                 # walking 93 MB.  Same origin as /api/progress, so no CORS and no
                 # port baked into a page.
                 return _html(self, LOADING_PAGE)
+            if path == "/api/cheat/status":
+                # The whole memory modifier now lives in this process
+                # (aoe2mod/cheat.py), so the page can show its real state
+                # instead of reading another window's label.  Read-only: this
+                # opens no handle by itself, it reports the one the session
+                # already holds, plus whether the running match is single
+                # player.  'why' carries the refusal sentence when it is not.
+                from aoe2mod import cheat as CH
+                return self._guard(lambda: CH.session().status())
+            if path == "/api/selfcheck":
+                # 自检只读：不写游戏、不写记录文件、不建目录。每一项都
+                # 给出「过 / 可疑 / 不过」和一句人话，界面照着画。
+                from aoe2mod import selfcheck as SC
+                return self._guard(lambda: SC.run())
             if path == "/api/progress":
                 # Must answer in milliseconds while `Parser.parse` is running: it
                 # reads only a module-level dict, never the toolkit.  The window
@@ -11767,6 +12249,21 @@ def make_handler(app):
                     "budget": {"bytes": spent, "items": len(picked)},
                     "out": [TR.to_zh(t, fresh=fresh) for t in picked],
                 })
+            if path == "/api/cheat/do":
+                # One POST per button press.  'do' is a verb from
+                # cheat.Session.act and 'args' is its operand dict.  The gate is
+                # NOT here: it sits on GameMem.write, so a caller that skips
+                # this route and pokes the module some other way still cannot
+                # put a byte into a multiplayer match.
+                from aoe2mod import cheat as CH
+                return self._guard(lambda: CH.session().act(
+                    payload.get("do") or "", payload.get("args") or {}))
+            if path == "/api/selfcheck/repair":
+                # 修的是本工具自己造出来的垃圾（残留克隆虚表、死窗口心跳、
+                # 写了一半的临时文件、别的解释器的缓存、僵着的连接），
+                # 不碰游戏文件、不碰存档。修完在同一个响应里返回修之后的状态。
+                from aoe2mod import selfcheck as SC
+                return self._guard(lambda: SC.repair(payload.get("keys") or []))
             if path == "/api/parse":
                 return self._guard(lambda: app.parse(payload.get("text") or "",
                                                      payload.get("pins") or []))
@@ -12068,6 +12565,19 @@ def make_handler(app):
                     kind=payload.get("kind") or "unit",
                     record=payload.get("record", payload.get("id")),
                     field=payload.get("field"),
+                    text=payload.get("text"),
+                    civ=payload.get("civ") or "",
+                    dry=bool(payload.get("dry", True))))
+            if path == "/api/record-prose":
+                # The paragraph the .dat only POINTS at.  `set_record_text` writes
+                # words into a column that holds a string id; the tooltip a player
+                # reads is a row the engine derives from that column
+                # (LanguageDLLName + 21000), so it can only be replaced -- not
+                # allocated.  See `App.record_prose`.
+                return self._guard(lambda: app.record_prose(
+                    kind=payload.get("kind") or "unit",
+                    record=payload.get("record", payload.get("id")),
+                    column=payload.get("column") or "",
                     text=payload.get("text"),
                     civ=payload.get("civ") or "",
                     dry=bool(payload.get("dry", True))))
@@ -12383,6 +12893,12 @@ _SEEN_PER_ROW = 32
 _CENSUS_CAP = 24000
 
 
+def _clip_text(s, n):
+    """One line, at most n characters, for a mod description or a header."""
+    s = " ".join(str(s or "").split())
+    return s if len(s) <= n else s[:n] + "…"
+
+
 def _subject_of(edit):
     """What an edit is about, in words, for the mod description and title.
 
@@ -12391,6 +12907,17 @@ def _subject_of(edit):
     unit 22 is a 民兵.  A description that says "单位 22" for a technology edit
     is worse than useless: it names the wrong object with full confidence.
     """
+    if edit.get("op") == "prose":
+        # A rewritten 说明 belongs to a unit or a technology like every other
+        # edit, but it carries no field offset -- falling through would name it
+        # 「单位 None」 and describe the mod as changing a number that is not
+        # there.  The record's own name rides on the note.
+        nm = edit.get("unit_name") or edit.get("tech_name")
+        who = "科技" if edit.get("tech") is not None else "单位"
+        if nm:
+            return "%s「%s」" % (who, nm)
+        return "%s %s" % (who, edit.get("tech") if edit.get("tech") is not None
+                           else edit.get("unit"))
     if edit.get("tech") is not None:
         nm = edit.get("tech_name")
         return ("科技「%s」" % nm) if nm else ("科技 %s" % edit.get("tech"))
@@ -12423,6 +12950,20 @@ def _intent_of(edit):
     `civ:"*"` plus the flag is what tells it "all copies", which an expanded list
     would lose the meaning of the moment a civilisation is added.
     """
+    if edit.get("op") == "prose":
+        # A rewritten tooltip row.  It replays with NO .dat byte, so it has to be
+        # picked out BEFORE the field branches -- otherwise it reads as a
+        # unit.field with an empty value and the replay writes nothing while
+        # reporting success.
+        # The record and the column travel too, because the id is DERIVED from
+        # the column value: a patch can renumber the record, and the paragraph
+        # has to follow the record rather than the number it had last month.
+        return {"intent": "string.over", "sid": edit.get("sid"),
+                "text": edit.get("text") or "",
+                "column": edit.get("column"),
+                "kind": "tech" if edit.get("tech") is not None else "unit",
+                "record": (edit.get("tech") if edit.get("tech") is not None
+                           else edit.get("unit"))}
     if edit.get("create"):
         # A record that did not exist before this session.  It has no offset to
         # replay and no "was" value: replaying it means running the same clone

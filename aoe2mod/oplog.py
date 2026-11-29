@@ -195,6 +195,8 @@ _DETAIL_KEYS = {
     "/api/record-text": ("kind", "record", "field", "text", "string_id", "civ",
                          "was_text", "copies", "copies_changing", "applied",
                          "pending"),
+    "/api/record-prose": ("kind", "record", "column", "text", "string_id",
+                          "civ", "was_text", "clears", "applied", "pending"),
     "/api/card-put": ("unit", "building", "box", "seconds", "civ", "applied"),
     "/api/card-move": ("unit", "building", "box", "from", "to", "moved",
                        "swapped", "applied", "pending"),
@@ -244,6 +246,7 @@ _VERBS = {
     "/api/record-dup": "复制记录",
     "/api/record-rename": "重命名记录",
     "/api/record-text": "改显示文字",
+    "/api/record-prose": "改长说明",
     "/api/card-put": "命令面板放入",
     "/api/card-move": "命令面板挪动",
     "/api/card-take": "命令面板取出",
@@ -357,6 +360,20 @@ def summary_of(route, payload, result):
         return "%s：%s 的 %s → 「%s」" % (
             verb, who, _pick(r.get("label"), p.get("field"), "?"),
             _clip(_pick(r.get("text"), p.get("text"), "?"), 40))
+
+    if route == "/api/record-prose":
+        # A rewrite REPLACES the game's own row, so the sentence has to say that
+        # rather than 「已改」: switching the mod off brings the shipped words
+        # back, and a player who expected a new line would think it was lost.
+        who = ("科技 %s" % p.get("record")) if p.get("kind") == "tech" \
+            else ("单位 %s" % (p.get("record"),))
+        if r.get("ok") is False:
+            return "%s：%s 的 %s 没改成" % (verb, who, _pick(r.get("label"),
+                                                            p.get("column"), "?"))
+        if r.get("clears") or not _pick(r.get("text"), p.get("text"), ""):
+            return "%s：%s 的长说明换回游戏原文" % (verb, who)
+        return "%s：%s 的长说明 → 「%s」" % (
+            verb, who, _clip(_pick(r.get("text"), p.get("text"), "?"), 40))
 
     if route == "/api/session-save":
         title = _pick((r.get("info") or {}).get("Title"), (r.get("installed") or {}).get("title"),

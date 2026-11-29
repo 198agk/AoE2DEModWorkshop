@@ -74,6 +74,22 @@ def update(key, done):
         job["done"] = max(0, min(int(done), job["total"]))
 
 
+def relabel(key, label):
+    """Say what the job is doing *now*, in words, beside the percentage.
+
+    A build walks four named phases (解析 -> 编译 -> 写盘 -> 装回).  A bar that
+    reads 「生成中 63%」 for seventeen seconds answers "is it stuck" with a
+    number and nothing else; the same bar reading 「生成中 · 写数据文件 63%」
+    answers it with the name of the thing being done.  Never raises: a job that
+    is already finished simply stops renaming itself.
+    """
+    with _LOCK:
+        job = _jobs.get(key)
+        if job is None:
+            return
+        job["label"] = str(label)
+
+
 def finish(key):
     with _LOCK:
         job = _jobs.get(key)
@@ -136,3 +152,103 @@ def reset(key=None):
             _jobs.clear()
         else:
             _jobs.pop(key, None)
+
+
+# ---------------------------------------------------------------------------
+# Weighted stages: one bar over work that has names but no byte counts
+# ---------------------------------------------------------------------------
+#
+# A build is not a scan.  Its 17 s is three parses of a 93 MB stream, a compile,
+# a 12 MB write and a folder copy; there is no "bytes walked" that covers all of
+# them, so the number has to come from the caller declaring how heavy each phase
+# is and marking where it is.  That is `steps` below.
+#
+# The declared weights are honest about the measurement in api.py: parse is
+# ~85 % of a warm build (2 parses x 5.5 s of the 17.6 s measured 2026-11-28),
+# the write ~4 %, the folder copy under a second.  A stage that is skipped (a
+# cache hit, an intent that needs no reparse) simply never gets marked, and the
+# bar shows the percent of the work that DID happen -- it does not jump to 100 %
+# and sit there, and it does not pretend the skipped phase took time.
+class Steps(object):
+    """A job measured in named, weighted stages.
+
+    ```
+    bar = J.begin_steps("build", "生成中", [("解析", 40), ("编译", 25),
+                                           ("写盘", 25), ("装回", 10)])
+    bar.at("解析")           # stage started
+    bar.at("编译", 0.5)      # stage half done
+    bar.done()
+    ```
+
+    `at()` takes a *fraction of that stage*, never an absolute percentage: the
+    caller knows "half of the compile is done", it does not know what the whole
+    job costs.  An unknown name is ignored rather than raising -- progress is a
+    courtesy, the answer is the product (the rule `upgrade._analyze_core` states
+    for its own callback).
+    """
+
+    def __init__(self, key, label, steps):
+        self.key = key
+        # The label the job was begun with ("生成中").  Stage names are appended
+        # to it, never substituted for it: 「编译 63%」 alone does not say whose
+        # 63 %, and the same slot is reused by the rebuild path.
+        self._head = str(label)
+        self._stage = ""
+        self._names = []
+        self._weights = []
+        self._starts = []
+        walked = 0
+        for name, weight in steps:
+            self._names.append(str(name))
+            self._weights.append(max(1, int(weight)))
+            self._starts.append(walked)
+            walked += max(1, int(weight))
+        self.total = walked or 1
+        begin(key, label, self.total)
+
+    def _index(self, name):
+        try:
+            return self._names.index(name)
+        except ValueError:
+            return -1
+
+    def at(self, name, frac=0.0):
+        """Mark `name` as `frac` done (0 = just started)."""
+        i = self._index(name)
+        if i < 0:
+            return self
+        try:
+            f = max(0.0, min(1.0, float(frac)))
+        except (TypeError, ValueError):
+            f = 0.0
+        update(self.key, self._starts[i] + self._weights[i] * f)
+        # Name the phase beside the number.  Measured 2026-11-28: a build spends
+        # 12 s of its 14.8 s before the bar leaves the 70s -- sixty polls of
+        # 「生成中 72%」 with nothing said about which phase is the slow one.  The
+        # phase name is what turns that into 「生成中 · 编译 72%」.
+        name = self._names[i]
+        if name != self._stage:
+            self._stage = name
+            # A one-stage job (install) would read 「装回游戏 · 装回游戏」; the
+            # stage name only earns its place when it says something new.
+            relabel(self.key, self._head if name == self._head
+                    else self._head + " · " + name)
+        return self
+
+    def label(self, text):
+        """Rename the whole job line while staying at the same percent."""
+        relabel(self.key, text)
+        return self
+
+    def done(self):
+        finish(self.key)
+        return self
+
+    def failed(self, message):
+        fail(self.key, message)
+        return self
+
+
+def begin_steps(key, label, steps):
+    """`begin()` plus a reporter over weighted stages.  See `Steps`."""
+    return Steps(key, label, steps)

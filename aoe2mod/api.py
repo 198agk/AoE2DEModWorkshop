@@ -4543,7 +4543,7 @@ class Toolkit(object):
                 "values": [d["research_time"] for d in locs]}
 
     def build(self, intent, out_dir, title=None, author="", description="",
-              thumbnail=None, overwrite=False):
+              thumbnail=None, overwrite=False, progress=None):
         """Compile an intent and emit a ready-to-install mod folder.
 
         A thin wrapper over ``_build_one`` so that EVERY build -- whichever of the
@@ -4555,12 +4555,21 @@ class Toolkit(object):
         """
         man = self._build_one(intent, out_dir, title=title, author=author,
                               description=description, thumbnail=thumbnail,
-                              overwrite=overwrite)
+                              overwrite=overwrite, progress=progress)
         return self._remember(man, [intent])
 
     def _build_one(self, intent, out_dir, title=None, author="", description="",
-                   thumbnail=None, overwrite=False):
+                   thumbnail=None, overwrite=False, progress=None):
+        # `progress` is a `aoe2mod.jobs.Steps` (or anything with .at(name, frac)).
+        # Measured 2026-11-28 on this machine, one in-place-patch build is 17.46 s
+        # and splits: _ensure 1.11 / compile_intent 10.28 / apply 0.03 /
+        # emit 0.74 / reparse 5.30.  Those five are the stage names below; the
+        # fractions handed to .at() come from the work itself (parser byte
+        # positions) wherever the work can say so.
+        mark = progress.at if progress is not None else (lambda name, frac=0.0: None)
+        mark("解析数据", 0.0)
         self._ensure()
+        mark("解析数据", 1.0)
         # Which machinery compiles this is the SCHEMA's decision, not this
         # method's: `compile.strategy` is read here so adding an intent with a
         # new output shape is a data edit (see the module docstring of
@@ -4657,21 +4666,37 @@ class Toolkit(object):
             raise C.IntentError(
                 "「%s」声明了编译策略 %r，这个版本不构建它。"
                 % (intent.get("intent"), strategy))
-        rep = C.compile_intent(self.dat_path, intent, parsed=self._parsed,
-                               stats=self._stats, game_root=self.game_root,
-                               ix=self.index())
+        mark("编译", 0.0)
+        rep = C.compile_intent(
+            self.dat_path, intent, parsed=self._parsed,
+            stats=self._stats, game_root=self.game_root,
+            ix=self.index(),
+            on_progress=(lambda label, frac: mark("编译", frac))
+            if progress is not None else None)
+        mark("编译", 1.0)
+        mark("写盘", 0.0)
         patched = C.apply_edits(self._raw, rep["edits"])
 
         info = E.make_info(title or rep["resolved"], author=author,
                            description=description)
         man = E.emit_data_mod(out_dir, patched, info, thumbnail=thumbnail,
                               base_dir=self.game_root, overwrite=overwrite)
+        mark("写盘", 1.0)
 
         # The emitted file must survive the game's inflate path and a re-parse.
+        mark("校验", 0.0)
         raw2, how2 = P.load_dat(man["dat"])
         p2 = P.Parser(raw2)
-        with contextlib.redirect_stdout(io.StringIO()):
-            p2.parse()
+        if progress is not None:
+            # 10 % for the inflate above, 90 % for the parse: the parse is the
+            # part that takes seconds, and it can say where it is.
+            with contextlib.redirect_stdout(io.StringIO()):
+                p2.parse(on_progress=lambda done, total: mark(
+                    "校验", 0.10 + 0.90 * (float(done) / total if total else 1.0)))
+        else:
+            with contextlib.redirect_stdout(io.StringIO()):
+                p2.parse()
+        mark("校验", 1.0)
         man["reloaded_with"] = how2
         man["reparse_leftover"] = len(raw2) - p2.r.pos
         man["reparse_ok"] = p2.r.pos == len(raw2)
@@ -6091,7 +6116,8 @@ class Toolkit(object):
         }
 
     def build_bundle(self, intents, out_dir, title=None, author="",
-                     description="", thumbnail=None, overwrite=False):
+                     description="", thumbnail=None, overwrite=False,
+                     progress=None):
         """Compile a LIST of intents into ONE ready-to-install mod folder.
 
         ALL-OR-NOTHING: a bundle that applied two of the user's three sentences
@@ -6111,12 +6137,22 @@ class Toolkit(object):
         """
         man = self._build_bundle_one(intents, out_dir, title=title, author=author,
                                      description=description,
-                                     thumbnail=thumbnail, overwrite=overwrite)
+                                     thumbnail=thumbnail, overwrite=overwrite,
+                                     progress=progress)
         return self._remember(man, list(intents))
 
     def _build_bundle_one(self, intents, out_dir, title=None, author="",
-                          description="", thumbnail=None, overwrite=False):
+                          description="", thumbnail=None, overwrite=False,
+                          progress=None):
+        # `progress` (a `aoe2mod.jobs.Steps`) gets the same three stages the
+        # single-sentence path reports.  A bundle is the path the page actually
+        # uses -- it always posts a list, even for one sentence -- so this is
+        # the one that has to move.
+        mark = progress.at if progress is not None else (lambda name, frac=0.0: None)
+        mark("解析数据", 0.0)
         self._ensure()
+        mark("解析数据", 1.0)
+        mark("编译", 0.0)
         if not intents:
             # `compile_bundle_intent` used to carry this check.  `build_bundle`
             # now splits by strategy itself, so the check has to live here or an
@@ -6226,7 +6262,10 @@ class Toolkit(object):
             patched, edits, per_intent = C.compile_bundle(
                 data, civs, dat_list, bindings, intents_schema, tail=tail, gv=gv,
                 stats=self._stats, game_root=self.game_root)
-            verification = C.verify(data, patched, edits)
+            verification = C.verify(
+                data, patched, edits,
+                on_progress=(lambda f: mark("编译", 0.35 + 0.65 * f))
+                if progress is not None else None)
             civs_edited = len({e.where.split()[0] for e in edits
                                if e.where.startswith("civ[")})
             overlaps = C.edit_overlaps(edits)
@@ -6491,9 +6530,12 @@ class Toolkit(object):
             if _why:
                 raise C.IntentError("这几句都做不了，所以没有东西可以做成模组："
                                     + "；".join(_why))
+        mark("编译", 1.0)
+        mark("写盘", 0.0)
         man = E.emit_data_mod(out_dir, dat_bytes, info, thumbnail=thumbnail,
                               base_dir=self.game_root, overwrite=overwrite,
                               json_files=json_files or None)
+        mark("写盘", 1.0)
         man["resolved"] = [r.describe() for r in resolved_list]
         # Card moves report the same facts the single-sentence path reports, and
         # one of them is only knowable HERE: `dat_bytes` is the stream the mod
@@ -6688,10 +6730,17 @@ class Toolkit(object):
         man["mod_contains_dat"] = bool(man.get("dat"))
 
         if dat_bytes is not None:
+            mark("校验", 0.0)
             raw2, how2 = P.load_dat(man["dat"])
             p2 = P.Parser(raw2)
-            with contextlib.redirect_stdout(io.StringIO()):
-                p2.parse()
+            if progress is not None:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    p2.parse(on_progress=lambda done, total: mark(
+                        "校验", 0.10 + 0.90 * (float(done) / total if total else 1.0)))
+            else:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    p2.parse()
+            mark("校验", 1.0)
             man["reloaded_with"] = how2
             man["reparse_leftover"] = len(raw2) - p2.r.pos
             man["reparse_ok"] = p2.r.pos == len(raw2)
@@ -6891,7 +6940,7 @@ class Toolkit(object):
             # cleaned up when the process ends, and the install step copies out of
             # it anyway.
             import tempfile as _tempfile
-            out_dir = os.path.join(_tempfile.mkdtemp(prefix="dsh_repair_"),
+            out_dir = os.path.join(_tempfile.mkdtemp(prefix="workshop_repair_"),
                                    row["name"])
         man = self.build_bundle(plan["intents"], out_dir, title=title,
                                 author=author or info.get("Author") or APPV.AUTHOR,
@@ -7593,7 +7642,7 @@ class Toolkit(object):
     def upgrade_apply(self, name=None, mod_dat=None, out_dir=None, title=None,
                       base_dat=None, new_dat=None, install=True,
                       profile_root=None, official_wins=True, force=False,
-                      limit=20000):
+                      limit=20000, progress=None):
         """Carry one mod's edits onto today's official `.dat`, then reinstall it.
 
         The rebuilt folder carries over every non-`.dat` file the author shipped
@@ -7639,20 +7688,24 @@ class Toolkit(object):
             # NOT under game_root: that folder is the one the engine reads and
             # whose CRCs get checked.  The install step copies out of here.
             import tempfile as _tempfile
-            out_dir = _tempfile.mkdtemp(prefix="dsh_upgrade_")
+            out_dir = _tempfile.mkdtemp(prefix="workshop_upgrade_")
 
         self.archive_official()
+        mark = progress.at if progress is not None else (lambda name, frac=0.0: None)
         rep = UP.upgrade(mod_dat=mod_dat, out_dir=out_dir, title=title,
                          base_dat=base_dat, new_dat=new_dat,
                          game_root=self.game_root, install=False,
                          official_wins=official_wins, force=force,
-                         limit=limit)
+                         limit=limit,
+                         on_step=(lambda label, frac: mark("更新模组", frac)))
         rep["provenance"] = None
         if rep.get("out"):
             rep["provenance"] = self._upgrade_remember(rep, title)
             if install:
+                mark("装回游戏", 0.0)
                 rep["installed"] = self._upgrade_install(
                     rep["out"]["mod_dir"], row, title, prof, rep["notes"])
+                mark("装回游戏", 1.0)
         return rep
 
     def update_check(self, profile_root=None, game_dat=None,
@@ -7810,7 +7863,7 @@ class Toolkit(object):
 
     def install(self, mod_dir, name=None, title=None, kind="local",
                 enabled=True, position=0, profile_root=None, account=None,
-                overwrite=False):
+                overwrite=False, progress=None):
         """Put a built mod where the game will load it, and register it.
 
         Separate from ``build`` on purpose: building is reversible and lives in
@@ -7832,10 +7885,16 @@ class Toolkit(object):
         to quit and relaunch, and it was wrong.
         """
         from .game import locations as G
+        mark = progress.at if progress is not None else (lambda name, frac=0.0: None)
         prof = profile_root or G.find_profile_root()
+        mark("装回游戏", 0.0)
         man = G.install_mod(mod_dir, prof, name=name, title=title, kind=kind,
                             enabled=enabled, position=position,
-                            account=account, overwrite=overwrite)
+                            account=account, overwrite=overwrite,
+                            on_copy=(lambda done, total: mark(
+                                "装回游戏", 0.9 * (float(done) / total if total else 1.0)))
+                            if progress is not None else None)
+        mark("装回游戏", 0.9)
         # The build record knows the game data; only the install knows the bytes
         # the game will actually read.  Attaching that is what lets a later check
         # tell "the game was patched" from "somebody replaced MY mod" -- two

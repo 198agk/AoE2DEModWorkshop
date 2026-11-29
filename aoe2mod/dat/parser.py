@@ -1057,11 +1057,29 @@ class Parser(object):
         self.stage_offsets = []
         self.first_units = []
         self.notes = []
+        # Progress reporter for a long parse started by a request: a build
+        # reparses a 93 MB stream twice (17.6 s measured 2026-11-28).  Only
+        # parse(on_progress=...) sets it; every other caller pays one
+        # attribute read per stage and no callback at all.  It reports the
+        # reader's own position -- bytes actually walked, not a timer.
+        self._on_progress = None
 
     def _collect_unit(self, u):
         if len(self.first_units) < 5:
             self.first_units.append({"name": u["name"], "hit_points": u["hit_points"],
                                      "type": u["type"], "id": u["id"]})
+
+    def _tick(self):
+        cb = self._on_progress
+        if cb is None:
+            return
+        try:
+            cb(self.r.pos, self.r.size)
+        except Exception:                # noqa: BLE001
+            # Progress is a courtesy, the answer is the product: a callback
+            # that throws (a closed socket, a job slot that got reset) must
+            # not be able to take down a seven-second parse.
+            self._on_progress = None
 
     def _stage(self, name, fn, stop_after=None):
         start = self.r.pos
@@ -1070,11 +1088,12 @@ class Parser(object):
         self.stage_offsets.append((name, start, end))
         print("stage %-34s start 0x%08X  end 0x%08X  (%d bytes)"
               % (name, start, end, end - start))
+        self._tick()
         if stop_after:
             print("stopped after stage '%s' at offset %d" % (name, end))
             raise SystemExit(0)
 
-    def parse(self, stop_after=None):
+    def parse(self, stop_after=None, on_progress=None):
         # `unitfields.scan()` records field offsets by swapping the MODULE-level
         # `read_unit`/`read_civ` for recording twins.  That patch is process
         # wide, so a second thread parsing mid-scan saw a recorder fed a plain
@@ -1084,9 +1103,13 @@ class Parser(object):
         # page may be asking for fields at the same time.  Parsing is a 7 s,
         # single-user job, so serialising it costs nothing.
         with _PARSE_LOCK:
-            return self._parse_locked(stop_after)
+            return self._parse_locked(stop_after, on_progress)
 
-    def _parse_locked(self, stop_after=None):
+    def _parse_locked(self, stop_after=None, on_progress=None):
+        # on_progress(done_bytes, total_bytes), called at every stage
+        # boundary and once per civilisation inside stage 8 -- stage 8 is
+        # 96 % of the parse, so stage boundaries alone move a bar twice.
+        self._on_progress = on_progress
         r = self.r
         s = self.stats
 
@@ -1157,7 +1180,15 @@ class Parser(object):
         # ---- stage 8 ------------------------------------------------------
         def stage8():
             s["civ_count"] = r.i16()
-            s["civs"] = [read_civ(r, self._collect_unit) for _ in range(s["civ_count"])]
+            # Written as a loop, not a comprehension, so progress can be
+            # reported per civilisation.  This one stage is 96 % of the parse
+            # (46.17 s of 48.17 s under cProfile), which is why a bar fed only
+            # by stage boundaries sits still for the whole job.
+            civs = []
+            for _ in range(s["civ_count"]):
+                civs.append(read_civ(r, self._collect_unit))
+                self._tick()
+            s["civs"] = civs
         self._stage("8 Civs", stage8, stop_after == 8)
 
         # ---- stage 9 ------------------------------------------------------

@@ -100,15 +100,22 @@ def first_free_id(game_root, start=LAST_SHIPPED_ID + 1):
 
 
 def escape(text):
-    """Escape a name for a string table line.
+    """Escape one row for a string table line.
 
     The format is ``<id> "text"``; a quote would end the string early and a
-    backslash may start an escape, so both are neutralised.  Newlines cannot
-    appear inside one entry at all -- they would end the line and leave the rest
-    as a second, broken table row.
+    backslash may start an escape, so both are neutralised.
+
+    A ROW IS STILL ONE LINE.  A real newline would end the entry and leave the
+    rest of the paragraph as a second, broken table row -- so a newline inside
+    the text becomes the two characters the game itself uses for a line break
+    inside a string: backslash, then ``n``.  The engine turns that back into a
+    break when it draws the tooltip, which is what lets 帮助条 and 说明 hold a
+    paragraph at all (the shipped tables are written this way too).  Flattening
+    them to spaces made a rewritten description a single run-on line.
     """
     out = str(text).replace("\\", "\\\\").replace('"', '\\"')
-    return out.replace("\r", " ").replace("\n", " ").strip()
+    out = out.replace("\r\n", "\n").replace("\r", "\n")
+    return out.replace("\n", "\\n").strip()
 
 
 def string_line(string_id, text):
@@ -140,9 +147,13 @@ def build_files(game_root, entries, locales=None):
             continue
         header = [
             "//INSTRUCTIONS:\n",
-            "//New unit names added by this mod.\n",
-            "//Strings in this file are ADDED to the game's own table when the\n",
-            "//mod is enabled; they are not a replacement for it.\n",
+            "//Names and descriptions written by this mod.\n",
+            "//A row whose number the game already has REPLACES that line while\n",
+            "//the mod is on: that is how a rewritten 说明 reaches the screen, \n",
+            "//because the .dat points at the number and the engine merges this\n",
+            "//table on top of its own. A row with a brand-new number ADDS a line\n",
+            "//the game never had. Switching the mod off brings the shipped\n",
+            "//wording back either way.\n",
         ]
         payload = "".join(header + body_lines)
         out[modded_table_rel(loc)] = payload.encode("utf-8")

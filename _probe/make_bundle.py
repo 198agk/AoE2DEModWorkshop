@@ -53,10 +53,18 @@ RUNTIME_SRC = sys.prefix
 # the cargo build copies it there from the webview2 crate.
 LOADER_DLL = "WebView2Loader.dll"
 
+
+# sqlite3 is deliberately NOT in SKIP_DIRS.  It was, and the bundle that
+# shipped without it could not open app/aoe2mod/data/knowledge.db: the
+# corner assistant answered every question with ModuleNotFoundError: No
+# module named sqlite3 -- a stack trace where a player expected a sentence.
+# The package is pure Python (_sqlite3.pyd and sqlite3.dll were both
+# already in DLLs/), it costs about 60 KB, and every other entry here is a
+# package this app never imports.
 SKIP_DIRS = {
     "site-packages", "tkinter", "idlelib", "test", "ensurepip", "venv",
     "lib2to3", "pydoc_data", "turtledemo", "unittest", "asyncio",
-    "multiprocessing", "concurrent", "distutils", "sqlite3", "curses", "dbm",
+    "multiprocessing", "concurrent", "distutils", "curses", "dbm",
     "include", "libs", "tcl", "Scripts", "tests",
 }
 TOP_FILES = (
@@ -108,6 +116,17 @@ dat_archive\（官方数据档案库）
 还在），但会丢掉历史，下次补丁就只能拒绝适配、让你手动指定基准。
 
 这个目录只在工具自己的盘上，不进游戏，也不影响模组数量。
+
+修改器（就在界面里）
+--------------------
+界面左侧最后一项是「作弊器」，要输对一句暗号才出现。它不参与模组生成，
+不用它的话整个工坊照常工作。
+
+用法：先开游戏进一局单人游戏或战役，在作弊器页点「连上游戏」，然后逐行调。
+它只认单人局：人数多于一个真人就会拒绝写入，按钮点得下去也写不进去。
+
+它只读写本机进程内存，不联机、不改存档、不动游戏文件；断开或退出工坊后
+游戏里的一切恢复正常。
 
 卸载
 ----
@@ -497,13 +516,14 @@ def main(argv=None):
     probe = subprocess.run(
         [py, "-X", "utf8", "-c",
          "import sys; sys.path.insert(0, r'%s'); "
+         "import sqlite3; "
          "from aoe2mod import api; "
          "from aoe2mod.intent import compiler as C; "
          "from aoe2mod.dat import datstamp as DS; "
          "n = len(C.load_schema()[0]['intents']); "
          "p = DS.stamp_path(); "
          "print('bundled ok: python', sys.version.split()[0], "
-         "'intents', n, 'stamp', (p and __import__('os').path.basename(p)) or 'NONE')"
+         "'sqlite', sqlite3.sqlite_version, 'intents', n, 'stamp', (p and __import__('os').path.basename(p)) or 'NONE')"
          % app],
         cwd=app, capture_output=True, text=True, timeout=180,
         # Without this the self-check imports the engine and leaves
@@ -514,6 +534,7 @@ def main(argv=None):
         env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"),
     )
     ok = (probe.returncode == 0 and "bundled ok" in (probe.stdout or "")
+          and "sqlite " in (probe.stdout or "")
           and "stamp dat_stamp.json" in (probe.stdout or ""))
     print("self-check  %s" % ("ok -- " + probe.stdout.strip() if ok
                              else "FAILED\n" + (probe.stderr or "")[-800:]))

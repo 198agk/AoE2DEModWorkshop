@@ -68,7 +68,10 @@
     "update.version_ahead": "远端只有 {version}，比这一份还旧，不用管",
     "update.version_behind": "远端有 {version}：按「下载并装好」，它自己会换掉这一份，装完重新打开",
     "update.version_offline": "连不上 GitHub，这一份是不是最新就不知道了；过一会儿再按一次",
-    "update.version_same": "{version} 已经是最新的"
+    "update.version_same": "{version} 已经是最新的",
+    "update.new_title": "工具有新版本 {version}",
+    "update.new_now": "你手上这一份是 {mine}。新的是 {version}，按「下载并装好」只补改动的那部分，装完它自己重新打开。",
+    "update.new_none": "远端没有写这一版改了什么；号码变了，功能就是变了。"
   },
   "version": 1
 }

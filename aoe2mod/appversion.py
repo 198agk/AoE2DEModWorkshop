@@ -55,7 +55,7 @@ unless it is named with `--force`.
 """
 
 #: What the player sees, and what a bug report quotes.  Three parts, always.
-VERSION = "1.7.1"
+VERSION = "1.7.2"
 
 #: What this build changed，一行一件，用玩家看得懂的话写。 印在 关于 页的版本
 #: 下面，也发进 gist 的同号旁边，让「检查更新」能说出新在哪儿，而不是只报一个号码。
@@ -66,7 +66,10 @@ VERSION = "1.7.1"
 #: are still in the git history and in docs/CHANGELOG.md; what a player reads on
 #: the 关于 page is this.
 CHANGES = (
-    "加入了文本编辑功能",
+    "要等一会儿的操作都看得见进度了",
+    "新增彩蛋：解锁后内置游戏秘籍与单机修改器，仅限单人，战役和开数据模组都能用；"
+    "修改器不碰成就判定",
+    "优化了视图、文本编辑功能和看板娘",
 )
 
 #: The same number with the word in front, so screens do not each spell it.

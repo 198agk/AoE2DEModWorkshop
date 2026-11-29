@@ -104,6 +104,7 @@ CJK = re.compile(r"[\u3400-\u9fff]+")
 
 _lock = threading.Lock()
 _rows = None            # [(doc, why, section, line, body)]
+_lows = None            # [body.lower()] -- parallel to _rows, built once
 _idf = {}
 
 
@@ -116,14 +117,14 @@ def _load():
     it is read far more often than it changes, so it is held for the life of
     the process.  A rebuild during a session needs a restart, which is what a
     rebuild already means everywhere else in this tool."""
-    global _rows
+    global _rows, _lows
     if _rows is not None:
         return _rows
     with _lock:
         if _rows is not None:
             return _rows
         if not os.path.isfile(DB_PATH):
-            _rows = []
+            _rows, _lows = [], []
             return _rows
         db = sqlite3.connect(DB_PATH)
         try:
@@ -133,6 +134,10 @@ def _load():
         finally:
             db.close()
         _rows = got
+        # Lowercased once.  Matching runs on lowercase text on purpose: the
+        # corpus spells constants `cHitpoints` while players type `chitpoints`,
+        # and both the df count and the scoring touch every row.
+        _lows = [(r[4] or "").lower() for r in got]
         return _rows
 
 
@@ -207,8 +212,15 @@ def _df(rows, term):
     # fix is also what makes `term in head` below consistent: a term that only
     # appears in one heading is a real term, worth a full idf.
     n = 0
-    for r in rows:
-        if term in r[4] or term in r[2].lower():
+    lows = _lows or []
+    for i, r in enumerate(rows):
+        # Lowercased on BOTH sides.  Case-sensitive matching here was a real
+        # bug: `cHitpoints` appears in the body as CamelCase, so the term
+        # `chitpoints` scored against the lowercase body while df counted 0 and
+        # the term was dropped before it could vote -- the constant volume never
+        # surfaced, and the question got answered from whatever else matched.
+        low = lows[i] if i < len(lows) else (r[4] or "").lower()
+        if term in low or term in r[2].lower():
             n += 1
     d = n / float(len(rows) or 1)
     _idf[term] = d

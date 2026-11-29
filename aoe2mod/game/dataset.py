@@ -402,7 +402,16 @@ def _deflate(raw):
     return co.compress(raw) + co.flush()
 
 
-def _backup(path, suffix=".before-dsh"):
+#: Suffix of the backup a rewrite leaves next to the file it is about to
+#: replace.  It is visible to the player in Explorer, so it names the product.
+#: The legacy suffix is still honoured on read: a backup written by an older
+#: build must keep counting as "the first state", or the next write would
+#: overwrite the only good copy with an already-edited file.
+BACKUP_SUFFIX = ".before-workshop"
+LEGACY_BACKUP_SUFFIX = ".before-dsh"
+
+
+def _backup(path, suffix=BACKUP_SUFFIX):
     """Copy ``path`` next to itself once, so a bad write is one rename away from gone.
 
     Written only if the backup does not already exist: the FIRST state of the file
@@ -412,6 +421,10 @@ def _backup(path, suffix=".before-dsh"):
     bak = path + suffix
     if os.path.exists(bak) or not os.path.exists(path):
         return bak if os.path.exists(bak) else None
+    if suffix == BACKUP_SUFFIX:
+        legacy = path + LEGACY_BACKUP_SUFFIX
+        if os.path.exists(legacy):
+            return legacy
     with open(path, "rb") as src, open(bak, "wb") as dst:
         dst.write(src.read())
     return bak

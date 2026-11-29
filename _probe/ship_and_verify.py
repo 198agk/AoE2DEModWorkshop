@@ -186,6 +186,29 @@ def check_routes(port):
     p = json.loads(get("/api/progress"))
     note("/api/progress", (p.get("progress") or {}).get("ready") is True)
 
+    # THE MEMORY EDITOR'S STATUS ROUTE.  It must answer on a machine with no
+    # game running -- that is the ordinary case, and a route that only works
+    # mid-match would report the editor as broken to everyone who opens the page
+    # first.  "pid 0, why = not connected" is the correct answer here.
+    # Careful: "ok" on this route is not "the request worked", it is "this match
+    # may be written to".  With no game running the correct answer is ok=False
+    # plus a sentence saying why -- asserting ok is True here would demand that
+    # the editor claim it can write when it cannot.
+    cst = json.loads(get("/api/cheat/status"))
+    note("/api/cheat/status", cst.get("pid") == 0 and bool(cst.get("why"))
+         and isinstance(cst.get("denied"), int),
+         " pid=%s ok=%s why=%s" % (cst.get("pid"), cst.get("ok"),
+                                   cst.get("why")))
+
+    # 自检不碰游戏，所以无论有没有在打都该给出整份清单；这里只断言形状：
+    # 有 items、有 counts、fail 的条数由现场决定，不写死。
+    sc = json.loads(get("/api/selfcheck"))
+    sc_items = sc.get("items") or []
+    note("/api/selfcheck", sc.get("ok") is True and len(sc_items) >= 8
+         and isinstance(sc.get("counts"), dict),
+         " items=%d counts=%s fixable=%s" % (len(sc_items), sc.get("counts"),
+                                             sc.get("fixable")))
+
     pr = post("/api/parse", {"text": "村民血量改成1000"})
     got = (pr.get("intents") or [])
     note("/api/parse", bool(got) and got[0].get("stat") == "hit_points",
@@ -553,6 +576,35 @@ def check_routes(port):
          " the write names the unit it placed, so no re-read is owed")
     # 放弃 puts the game's own bytes back, so the checks below run on a clean
     # session -- a build or a save after this point must not carry a probe page.
+    post("/api/session-reset", {})
+
+    # 长说明走的是「同一行改写」，不是「新造一行」。 这一条问的是发布包里
+    # 的服务端有没有这条通道：一条科技的长说明改写之后，字段表里的
+    # `overridden` 必须翻成 True、文本必须换成刚写的那句，而 .dat 不许脏
+    # （脏了 保存 就会白带一份 93 MB 的副本）。 编号不写死，因为它是从
+    # LanguageDLLName 派生出来的，补丁一改号就变。
+    pf = json.loads(get("/api/tech-fields?tech=22"))
+    prow = (pf.get("prose") or [{}])[0]
+    pr_dry = post("/api/record-prose", {"kind": "tech", "record": 22,
+                                        "column": prow.get("column"),
+                                        "text": "网关探针", "civ": "",
+                                        "dry": True})
+    pr_set = post("/api/record-prose", {"kind": "tech", "record": 22,
+                                        "column": prow.get("column"),
+                                        "text": "网关探针", "civ": "",
+                                        "dry": False})
+    pf2 = json.loads(get("/api/tech-fields?tech=22"))
+    prow2 = (pf2.get("prose") or [{}])[0]
+    note("/api/record-prose", isinstance(prow.get("sid"), int)
+         and pr_dry.get("ok") is True and pr_dry.get("changes_dat") is False
+         and pr_set.get("ok") is True
+         and pr_set.get("session_dirty") is False
+         and prow2.get("overridden") is True
+         and prow2.get("text") == "网关探针",
+         " %s 改写后 overridden=%s，.dat %s"
+         % (prow.get("sid"), prow2.get("overridden"),
+            "没脏" if pr_set.get("session_dirty") is False
+            else "脏了"))
     post("/api/session-reset", {})
 
     d = json.loads(get("/api/describe?kind=unit&id=1810"))

@@ -2839,12 +2839,43 @@ def _units_by_family(civs, ids, allowed):
 # ---------------------------------------------------------------------------
 # 4. VERIFY
 # ---------------------------------------------------------------------------
-def diff_offsets(a, b):
-    """Every byte offset at which two equal-length buffers differ."""
-    return [i for i in range(min(len(a), len(b))) if a[i] != b[i]]
+def diff_offsets(a, b, on_progress=None):
+    """Every byte offset at which two equal-length buffers differ.
+
+    Walks in 64 KiB blocks and only looks inside the blocks that differ, which
+    is the same answer as the byte-by-byte comprehension it replaces: measured
+    2026-11-28, the old form cost 2.48 s per call on the 93 MB stream and a
+    build calls it twice, so 28 % of a 17.5 s build was spent proving that
+    22,000 of 93 million bytes were equal.  Block comparison runs in C, and the
+    fast path over a 12 MB write is now milliseconds.
+
+    ``on_progress(done_bytes, total_bytes)`` is optional and reports what the
+    walk has covered, not what it has found -- a scan of a mostly-identical
+    stream finds nothing for most of its length and is not stuck.
+    """
+    n = min(len(a), len(b))
+    out = []
+    block = 1 << 16
+    step = max(block, n // 100) if n else block
+    next_report = step
+    pos = 0
+    while pos < n:
+        end = min(n, pos + block)
+        # `!=` on equal-length slices is a memcmp in C.  Only a block that
+        # differs needs the byte loop.
+        if a[pos:end] != b[pos:end]:
+            out.extend([i for i in range(pos, end) if a[i] != b[i]])
+        pos = end
+        if on_progress is not None and pos >= next_report:
+            try:
+                on_progress(pos, n)
+            except Exception:        # noqa: BLE001
+                on_progress = None   # progress is a courtesy, the answer is the product
+            next_report = pos + step
+    return out
 
 
-def verify(original, patched, edits, require_geometry=True):
+def verify(original, patched, edits, require_geometry=True, on_progress=None):
     """Re-parse with the unmodified parser and prove the change is surgical.
 
     The report carries ``proven`` and ``not_proven`` like every other strategy's
@@ -2856,14 +2887,33 @@ def verify(original, patched, edits, require_geometry=True):
     """
     report = {"ok": True, "problems": []}
 
+    # `on_progress(frac)` covers THIS function's own work, 0..1.  Verify is
+    # now dominated by its re-parse (5.39 s of 5.42 s measured 2026-11-28
+    # after `diff_offsets` grew a block fast path), so the callback is driven
+    # by the parser walk, not by a timer.
+    def _p(frac):
+        if on_progress is None:
+            return
+        try:
+            on_progress(max(0.0, min(1.0, frac)))
+        except Exception:            # noqa: BLE001
+            pass                     # progress is a courtesy, the answer is the product
+
+    _p(0.0)
     if len(original) != len(patched):
         report["problems"].append(
             "in-place patch changed the stream length: %d -> %d"
             % (len(original), len(patched)))
 
     p = P.Parser(patched)
-    with contextlib.redirect_stdout(io.StringIO()):
-        p.parse()
+    if on_progress is None:
+        with contextlib.redirect_stdout(io.StringIO()):
+            p.parse()
+    else:
+        # 0.95 of verify is the parse: scale the parser's own byte position
+        # into that band so the caller's bar moves at the speed of the work.
+        with contextlib.redirect_stdout(io.StringIO()):
+            p.parse(on_progress=lambda done, total: _p(0.95 * done / total))
     report["final_offset"] = p.r.pos
     report["size"] = len(patched)
     report["leftover"] = len(patched) - p.r.pos
@@ -2872,7 +2922,11 @@ def verify(original, patched, edits, require_geometry=True):
             "the patched stream no longer parses to an exact EOF "
             "(stopped at %d of %d, leftover %d)" % (p.r.pos, len(patched), report["leftover"]))
 
-    changed = set(diff_offsets(original, patched))
+    _p(0.96)
+    changed = set(diff_offsets(
+        original, patched,
+        on_progress=(lambda done, total: _p(0.96 + 0.04 * done / total))
+        if on_progress is not None else None))
     claimed = set()
     for e in edits:
         for k in range(e.width):
@@ -3065,7 +3119,7 @@ def compile_bundle_intent(dat_path, intents, out_path=None, parsed=None,
 
 
 def compile_intent(dat_path, intent, out_path=None, parsed=None, stats=None,
-                   game_root=None, ix=None):
+                   game_root=None, ix=None, on_progress=None):
     """Resolve -> locate -> compile -> verify.  Returns a result dict.
 
     ``game_root`` is only needed to find ``objreplacement.json`` when ``dat_path``
@@ -3073,9 +3127,22 @@ def compile_intent(dat_path, intent, out_path=None, parsed=None, stats=None,
     ``dat_path``, so callers that only know the .dat path still get the full
     variant families.
     """
+    # `on_progress(label, frac)` -- fraction of the WHOLE compile_intent, 0..1.
+    # A build spends 59 % of its 17.5 s in here (measured 2026-11-28:
+    # compile_intent 10.28 s of 17.46 s), and 5.39 of those seconds are the
+    # verification re-parse, so a caller with one bar needs the breakdown from
+    # this function rather than a single tick at the end.
+    def _p(label, frac):
+        if on_progress is None:
+            return
+        try:
+            on_progress(label, max(0.0, min(1.0, frac)))
+        except Exception:            # noqa: BLE001
+            pass                     # progress is a courtesy, the answer is the product
+
+    _p("解析改动", 0.0)
     schema, bindings = load_schema()
     resolved = resolve(intent, schema, semantic_index=ix)
-
     if parsed is None:
         data, how = P.load_dat(dat_path)
         p = P.Parser(data)
@@ -3101,11 +3168,15 @@ def compile_intent(dat_path, intent, out_path=None, parsed=None, stats=None,
         raise IntentError(zero_delta_message(
             resolved, _binding_for(bindings, resolved, resolved.raw["intent"])
             .get("label")))
+    _p("比对字节", 0.10)
     if not diff_offsets(data, patched):
         raise IntentError(zero_delta_message(
             resolved, _binding_for(bindings, resolved, resolved.raw["intent"])
             .get("label")))
-    rep = verify(data, patched, edits)
+    _p("重新解析校验", 0.12)
+    rep = verify(data, patched, edits,
+                 on_progress=lambda f: _p("重新解析校验", 0.12 + 0.88 * f))
+    _p("校验完成", 1.0)
 
     result = {
         "intent": intent,

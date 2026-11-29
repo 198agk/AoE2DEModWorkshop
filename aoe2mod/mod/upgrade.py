@@ -5554,7 +5554,7 @@ def _analyze_core(mod_dat=None, base_dat=None, new_dat=None, game_root=None,
 
 def upgrade(mod_dat=None, out_dir=None, title=None, base_dat=None,
             new_dat=None, game_root=None, install=False, profile_root=None,
-            official_wins=True, force=False, limit=20000):
+            official_wins=True, force=False, limit=20000, on_step=None):
     """Write an updated copy of the mod, carrying every change onto ``new``.
 
     ``force=True`` ships even when something could not be carried; the report
@@ -5569,10 +5569,25 @@ def upgrade(mod_dat=None, out_dir=None, title=None, base_dat=None,
     it -- not to fight the patch over a field the patch also touched.  Every
     conflict is still listed in the report, so nothing is settled quietly.
     """
+    # The check has always reported its stages; the APPLY never did, so the one
+    # button that rewrites a 12 MB file showed a static word for a minute.
+    # Same contract as `_analyze_core`: a callback that throws is swallowed,
+    # because progress is a courtesy and the answer is the product.
+    def _step(label, frac):
+        if on_step is None:
+            return
+        try:
+            on_step(label, frac)
+        except Exception:                # noqa: BLE001
+            pass
+
     t0 = time.time()
+    _step("analyze", 0.02)
     rep, kept = _analyze_core(mod_dat=mod_dat, base_dat=base_dat,
                               new_dat=new_dat, game_root=game_root,
-                              limit=limit)
+                              limit=limit,
+                              on_step=(lambda label, frac: _step(
+                                  label, 0.02 + 0.38 * frac)))
     rep["official_wins"] = bool(official_wins)
     if rep["verdict"] in (IDENTICAL, UP_TO_DATE):
         rep["out"] = None
@@ -5582,9 +5597,11 @@ def upgrade(mod_dat=None, out_dir=None, title=None, base_dat=None,
     if rep["verdict"] == IMPOSSIBLE and not force:
         raise UpgradeError(_why_impossible(rep))
 
+    _step("重新读取数据文件", 0.42)
     (mod_raw, mod_dat, base_raw, _bp, _bs,
      new_raw, new_dat, _ns, _base_note) = _load_pair(
         mod_dat, base_dat, new_dat, game_root)
+    _step("把三份数据切成记录段", 0.50)
 
     t = time.time()
     if kept is not None:
@@ -5600,7 +5617,9 @@ def upgrade(mod_dat=None, out_dir=None, title=None, base_dat=None,
     alias.update(_civ_alias(mod_f, new_f))
     if alias:
         rep["civ_alias"] = dict(alias)
+    _step("比出作者改了什么", 0.62)
     plan = _plan(base_f, mod_f, limit=0, alias=alias, new=new_f)
+    _step("把作者改动定位到新版", 0.72)
     if alias:
         plan["notes"].append(_alias_note(alias))
     rep["seconds_parse"] = round(time.time() - t, 2)
@@ -5642,6 +5661,7 @@ def upgrade(mod_dat=None, out_dir=None, title=None, base_dat=None,
     # different object (the check stops counting at `limit`, the apply does
     # not), so the pointer rewrites and the tail records have to be built again
     # against the one that will actually be written.
+    _step("接上效果与科技引用", 0.78)
     t = time.time()
     rep["effects"] = _link_effects(plan, base_f, mod_f, new_f, reloc=reloc)
     rep["seconds_effects"] = round(time.time() - t, 2)
@@ -5665,6 +5685,7 @@ def upgrade(mod_dat=None, out_dir=None, title=None, base_dat=None,
     if _rsv_note:
         plan["notes"].append(_rsv_note)
 
+    _step("写入改动字节", 0.84)
     t = time.time()
     work = bytearray(new_raw)
     applied, refused, conflicts, ranges = _apply_edits(
@@ -5752,6 +5773,7 @@ def upgrade(mod_dat=None, out_dir=None, title=None, base_dat=None,
                       + [r for r in plan["replace"] if r.get("adopted")]),
         }
 
+    _step("自检重建结果", 0.90)
     t = time.time()
     # Which table walks are proof here and which are ceremony: a range that
     # does not reach a table's bytes cannot have broken that table's walk.
@@ -5780,8 +5802,9 @@ def upgrade(mod_dat=None, out_dir=None, title=None, base_dat=None,
     rep["out_raw_bytes"] = len(raw_out)
     rep["out_sha256"] = _sha(raw_out)
 
+    _step("写出新模组文件夹", 0.96)
     if out_dir is None:
-        out_dir = tempfile.mkdtemp(prefix="dsh_upgrade_")
+        out_dir = tempfile.mkdtemp(prefix="workshop_upgrade_")
     name = title or _title_of(mod_dat)
     mod_dir = _emit(out_dir, raw_out, name, rep, _mod_dir_of(mod_dat), rep)
     rep["out"] = {"mod_dir": mod_dir, "dat": _dat_of(mod_dir),
@@ -5789,6 +5812,7 @@ def upgrade(mod_dat=None, out_dir=None, title=None, base_dat=None,
                                 if os.path.isfile(_dat_of(mod_dir)) else None)}
     rep["installed"] = None
     if install:
+        _step("装回游戏", 0.99)
         rep["installed"] = _install(mod_dir, name, profile_root)
     rep["seconds"] = round(time.time() - t0, 2)
     return rep

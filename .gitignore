@@ -691,3 +691,24 @@ _probe/_tmp_*
 /aoe2mod/tests/out/*.dat
 # notes I keep for myself; never published
 ANTI-REVERSE.md
+
+# ---- upload exclusions (2026-11-29)
+# the trainer sample someone sent: it is a reference, not a source file.
+/Age of Empires II Definitive Edition v1.0-Build.169652 Plus 12 Trainer.exe
+# screenshot piles and promo docs: not one is referenced by README, 90 MB together.
+/1/
+/docs/screenshots/promo/
+/docs/screenshots/promo2/
+/docs/screenshots/guide/
+/docs/screenshots/appearance.png
+/docs/screenshots/fieldmap.png
+/docs/screenshots/lian.png
+/AI`1.7.0.docx
+/模组工坊-1.7.0-图文介绍与教程.docx
+/模组工坊-1.7.0-图文介绍与教程.pdf
+/模组工坊-1.7.0-图文介绍与教程.md
+/模组工坊-1.7.0-宣传稿.docx
+/模组工坊-1.7.0-宣传稿.md
+# CON is a reserved Windows device name; git cannot handle it.
+/CON
+/典狱长AI1.0/

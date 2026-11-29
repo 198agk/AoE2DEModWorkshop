@@ -141,7 +141,7 @@ def main():
     put = app.card_put(83, 12, box=7, seconds=25, civ="British", dry=False)
     check("card_put reports success", put.get("ok"), put.get("error"))
     want_grew = (9
-                 + len(PP.effect_bytes("DshEnable83", [DG.enable_command(83)]))
+                 + len(PP.effect_bytes("WorkshopEnable83", [DG.enable_command(83)]))
                  + put["enables"]["tech_bytes"])
     check("the file grew by the entry, the effect and the carrier technology",
           len(app.session_raw()) - before_len == want_grew,

@@ -92,7 +92,7 @@ if not os.path.isdir(GAME):
     print("SKIP: the game is not at %s" % GAME)
     sys.exit(0)
 
-out = tempfile.mkdtemp(prefix="dsh_v7_recipe_")
+out = tempfile.mkdtemp(prefix="workshop_v7_recipe_")
 try:
     tk = A.open_toolkit(game_root=GAME)
     tk.describe(4)                       # warm the model; also proves the parse

@@ -40,6 +40,9 @@
     --toast-bg: #24292f;
     --field-dark: #11151a;
     --switch-off: #ccd3da;
+  /* 升龙拳面板。一行一条细线，分组标题走强调色：
+     动作行会直接改游戏内存，所以要和上面那些浅色表单拉开层次，
+     否则改数值的手会滑到改设置的那一列。 */
   /* Tech-tree node colours.  Verbatim `getColourForNodeType()` from
      aoe2techtree's js/techtree.js, so the page reads like the site and the
      game.  They live here because nothing outside `:root` may carry a hex. */
@@ -194,6 +197,28 @@
        附近这一段空着（离 187 的墨青有 27 度）。松绿 #0f6b57 对白字实测
        6.44:1，高于上面那一套 5.0:1 的底线，与 --ic9 的色相也分得开。 */
     --ic11: #0f6b57;
+    /* 第十三个色：升龙拳栏位（彩蛋解锁后才出现）。 已占色相
+       16/39/84/137/160/187/200/223/250/277/333，350 这一段还空着。 暗红
+       #a01b2e 对白字实测 7.8:1，比那套 5.0:1 的底线宽。 */
+    --ic12: #a01b2e;
+    /* 彩蛋聊天带的四个色。 实测游戏里回车弹出的那条输入带是 rgb(66,66,66)
+       的实心深灰（截图 1060x214 上 y=83..122 整条等值），所以这里不能复用
+       --panel（那个是白的）也不能复用 --toast-bg（那个带蓝）。 */
+    --chat-band: #424242;
+    --chat-ink: #ececec;
+    --chat-dim: #9a9a9a;
+    --chat-edge: #d6d6d6;
+    /* 说明里的颜色标记：游戏自己用 <BLUE>/<RED>/<GREY>… 给资源名和升级段上色，
+       「改文字」的预览要照着画，所以这里存一份同名的颜色。 色值全部取自上面
+       那十一个 --icN 的色相（不新造色），在浅色面板上对比度都在 4.5:1 以上；
+       写在这里是因为这一页只允许 :root 出现十六进制。 */
+    --mk-blue: #3a5bb0;
+    --mk-red: #b2451f;
+    --mk-green: #1a7f37;
+    --mk-yellow: #8a5a00;
+    --mk-purple: #6f3b8f;
+    --mk-aqua: #0b6470;
+    --mk-orange: #a04d00;
     --shadow: 0 1px 2px rgba(28, 22, 14, .06), 0 10px 30px rgba(28, 22, 14, .10);
     --shadow-lift: 0 2px 6px rgba(28, 22, 14, .08), 0 18px 44px rgba(28, 22, 14, .16);
     --wash: radial-gradient(120% 90% at 18% 0%, rgba(21, 128, 61, .05), transparent 60%);
@@ -332,8 +357,18 @@
     box-shadow: 0 12px 40px rgba(36, 42, 58, .10), var(--glass-glow);
   }
   header h1 {
-    font-size: var(--fs-display); line-height: 1.3; font-weight: 650;
+    font-size: var(--fs-display); line-height: 1.3; font-weight: 800;
     letter-spacing: -.01em;
+    /* A rail costs the title 76px of every window, and at 420 the name plus the
+       byline came to 337 inside a 281px bar: the words ran out of the card and
+       took the page's horizontal scrollbar with them (measured 2026-11-28:
+       html 466 wide in a 420 viewport).  The title is the one string allowed to
+       truncate -- it is a name, and a name with an ellipsis still reads as the
+       product.  The byline is not a name, so it leaves at the same width rather
+       than sharing the ellipsis. */
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     /* The title must never break: in a narrower header it once split into
        「模组工」/「坊」, which reads as a typo rather than a name.  Reported
        2026-11-05, and the icon rail put the name up here on 2026-11-18. */
@@ -725,6 +760,7 @@
   #nav-about    { --nic: var(--sel); --nish: var(--sel-soft); }
   #nav-appearance { --nic: var(--ic10); --nish: rgba(75, 63, 158, .40); }
   #nav-lian    { --nic: var(--ic11); --nish: rgba(15, 107, 87, .40); }
+  #nav-cheat    { --nic: var(--ic12); --nish: rgba(160, 27, 46, .40); }
 
   /* Band three: the object list.  Empty is a sentence, never stretched space. */
   /* The object list is a 248px-rail idea: it needs a column wide enough for two
@@ -1055,7 +1091,6 @@
     height: 26px;
     padding: 0 12px;
     font-size: var(--fs-micro);
-    background: rgba(255, 255, 255, .78);
   }
 
   .view { display: none; }
@@ -1211,96 +1246,32 @@
   }
 
   @media (max-width: 1100px) {
-    /* Stacked, the rail sits ABOVE the content, so `.content` can no longer be
-       "the window minus the shell padding" -- the rail is inside that number
-       too, and the editor overshot the window bottom by 83px because of it
-       (measured 2026-11-01 at 1100x821).  One growing row makes the same fill
-       rule hold at both widths without a second arithmetic constant. */
-    .shell {
-      display: flex; flex-direction: column; align-items: stretch;
-      height: calc(100dvh - 32px);
-      /* 12 rather than 16: at this width the rail is a horizontal strip, and the
-         gap between it and the content comes straight out of the editor's height.
-         Measured 2026-11-02 at 1100x821 -- with 16px the page stood 11px over. */
-      gap: 12px;
-    }
-    .content { height: auto; flex: 1; min-height: 0; }
-    .rail {
-      /* `relative`, not `static`: the progress line is pinned to this strip's
-         bottom edge (see .railbar below). */
-      position: relative;
-      display: flex;
-      flex-direction: row;
-      flex-wrap: wrap;
-      align-items: center;
-      height: auto;
-      /* The strip is as wide as the window, so the fixed rail width has to go.
-         It never was reset before: the base rule's `width: var(--rail-w)` still
-         won here, so the "horizontal strip" was a 76px column of chips running
-         down the left edge -- which went unnoticed because the chips were
-         icon-only and 43px wide, just fitting.  Adding the label under each
-         glyph made them 60-80px, the navlist started overflowing its own box
-         sideways (measured 2026-11-16 at 1100x869: navlist 97px wide inside
-         50px), and that is what exposed it. */
-      width: auto;
-      /* 8px vertical padding: the strip's own padding is height the editor cannot
-         have, and at this width the rail is two rows of chips, not a panel. */
-      padding: 8px 12px;
-      gap: 12px;
-    }
-    .railgroup { display: none; }
-    .navlist { flex-direction: row; flex-wrap: wrap; }
-    /* A strip, so the label goes BESIDE the glyph instead of under it: ten
-       stacked icon+label chips wrapped to two rows of 45px (measured 354px of
-       navlist at 1100px), and the strip is supposed to be one band. */
-    .navitem {
-      flex-direction: row;
-      gap: 6px;
-      width: auto;
-      height: 30px;
-      padding: 0 12px;
-    }
-    .navitem .nv { max-width: none; }
-    .navitem.on::before { left: 6px; right: 6px; top: auto; bottom: 0; width: auto; height: 2px; }
-    .railfoot {
-      /* `flex: none` so the footer keeps its own width.  As a strip it is the last
-         item in a wrapping row, and the navlist ahead of it is 908px: without this
-         the footer shrank to 49px and 就绪 wrapped one glyph per line, which read
-         as a vertical caption running down the right edge (measured 2026-11-16 at
-         1100x869). */
-      flex: none;
-      flex-direction: row;
-      align-items: center;
-      gap: 12px;
-      margin-top: 0;
-      margin-left: auto;
-      padding: 0;
-      border-top: 0;
-    }
-    .status { white-space: nowrap; }
-    /* The progress line moves to the strip's own bottom edge: a 3px bar in a ROW
-       becomes a 3px vertical sliver beside 就绪.  On the edge it still says a
-       build is running, and it costs the row no width. */
-    .railbar {
-      position: absolute;
-      left: 12px;
-      right: 12px;
-      bottom: 0;
-      width: auto;
-      height: 3px;
-      margin: 0;
-    }
-    /* As a strip the footer is horizontal, so the stacked name-over-version is
-       45px of a 26px band.  Put them back on one line -- here there is room,
-       because the strip is 580px wide and the label is short. */
-    .railprod { flex-direction: row; align-items: baseline; gap: 6px; margin-top: 0; }
-    /* Flatten the .dat block into the footer row.  Measured 2026-11-02 at
-       1100x821: as a three-line box it made the rail 57px taller, and the
-       editor -- which fills what is left -- overflowed the window by exactly
-       that.  One baseline keeps the fact and costs nothing. */
-    .datsrc { flex-wrap: nowrap; margin-top: 0; }
-    .datsrc-lab { display: none; }
+    /* The rail stays a rail at every width.  Up to 2026-11-28 this block changed
+       the layout MODE: the shell went column and the navigation became a wrapped
+       strip of chips above the content.  Two things were wrong with that.  The
+       rail is the one landmark that should never move; hoisting it to the top
+       made a narrow window read as a phone page instead of the desktop tool it
+       is, and it ate 184px of the editor's height, which is why the stacked mode
+       needed a second set of height rules to stop the field table overhanging.
+       Keeping the column deletes that arithmetic rather than maintaining it:
+       the content is already a viewport tall in both modes.
+       What does change here is the gap.  20px of gutter plus the 12px scrollbar
+       slot is more than a 960px window should spend on nothing, so it drops to
+       12.  Measured 2026-11-28 at 960x700 and 1100x821 with this rule: rail 76,
+       main 840/980, page overflow 0 at both. */
+    .shell { gap: 12px; }
+    /* 44px of chrome instead of 48: the bar is not carrying a navigation strip
+       any more, only the title, the byline and the three window buttons. */
     header { height: 44px; }
+  }
+
+  /* Below 760 the byline is the first thing the bar cannot afford: the title is
+     identity and the window buttons are controls, while "By - RemonBo" is a
+     caption that the About page already says in full.  Measured 2026-11-28 at
+     420x869: with the byline shown the page scrolled 46px sideways, with it
+     gone the title truncates and the scrollbar disappears. */
+  @media (max-width: 760px) {
+    header .byline { display: none; }
   }
 
   /* ==========================================================================
@@ -1684,9 +1655,9 @@
   }
 
   .box > h2 {
-    font-size: var(--fs-title);
-    line-height: 1.35;
-    font-weight: 600;
+    font-size: var(--fs-display);
+    line-height: 1.3;
+    font-weight: 800;
     letter-spacing: -.005em;
     margin: 0 0 16px;
     /* A section title with a rule under it reads as a section; the same title
@@ -1694,6 +1665,24 @@
        and every settings pane put a hairline under the heading. */
     padding-bottom: 12px;
     border-bottom: 1px solid var(--line);
+  }
+
+  /* 单机修改器的免责声明：跟在标题后面的一行小字。 用 flex + baseline
+     而不是 inline-block，是为了让它在窄窗口折行时仍然贴着标题基线，
+     而不是掉到标题下方半个字的位置。 */
+  .box > h2.h2warn {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+  }
+
+  .box > h2.h2warn .h2warn-t {
+    font-size: var(--fs-micro);
+    font-weight: 400;
+    line-height: 1.6;
+    letter-spacing: 0;
+    color: var(--bad);
   }
   .box .body, .box .hint, .box p { font-size: var(--fs-body); line-height: 1.65; }
   /* Prose fills the card now.  It was capped at `--measure` (62ch, about 32
@@ -1738,6 +1727,9 @@
     color: var(--text-3);
     font-variant-numeric: tabular-nums;
   }
+  /* A job that failed keeps its bar and its percent: the width is how far it
+     got, which is the difference between 「编译到一半停了」 and 「没开始」。 */
+  .loadbar-fill.bad { background: var(--bad); }
   @media (prefers-reduced-motion: reduce) {
     .loadbar-fill { transition: none; }
   }
@@ -1751,19 +1743,24 @@
   .row .field { flex: 1; min-width: 200px; }
   .row .foot { align-self: flex-end; }
 
+  /* 按钮一律是实心药丸：浅绿底 + 深绿字 + 全圆角。描边幽灵按钮在浅色卡上
+     与正文同亮度，一排下来读不出哪一块能按；填实之后「这里是按钮」先于
+     文字被看见。整页只有这一处定义底色与圆角，各视图里要收窄尺寸的只覆盖
+     高度和内距，不许回头改这里的底色 -- 一旦破了，同一个按钮在两个页面
+     会长成两种样子。 */
   button {
     font: inherit;
     height: 28px;
     padding: 0 12px;
     display: inline-flex; align-items: center; justify-content: center;
     white-space: nowrap;
-    color: var(--text);
-    background: var(--panel);
-    border: 1px solid var(--line-strong);
-    border-radius: var(--r-control);
+    color: var(--accent-ink);
+    background: var(--accent-soft);
+    border: 1px solid var(--accent-line);
+    border-radius: var(--r-pill);
     cursor: pointer;
   }
-  button:hover { background: var(--panel-2); }
+  button:hover { background: var(--accent); border-color: var(--accent); color: var(--on-dark); }
   button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   button:disabled {
     color: var(--text-3); background: var(--panel-2); cursor: default;
@@ -1777,14 +1774,14 @@
   button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
   .chip {
     height: 26px; padding: 0 12px;
-    background: transparent; border-color: var(--line);
-    color: var(--text-2);
-  }
-  .chip:hover { background: var(--panel-2); color: var(--text); }
-  .chip.on {
+    background: var(--accent-soft); border-color: var(--accent-line);
     color: var(--accent-ink);
-    background: var(--accent-soft);
-    border-color: var(--accent-line);
+  }
+  .chip:hover { background: var(--accent); border-color: var(--accent); color: var(--on-dark); }
+  .chip.on {
+    color: var(--on-dark);
+    background: var(--accent);
+    border-color: var(--accent);
   }
   /* A chip that opens something.  Reported 2026-11-18 with a screenshot:
      「还有把这些展开按钮弄明显一点」 -- the three folded lists on 模组 wore the
@@ -1814,6 +1811,7 @@
     line-height: 1;
   }
   .chip.fold.on::before { content: "\25BE"; }
+
 
   /* ==========================================================================
      Fields
@@ -2611,8 +2609,9 @@ body.dragging-row, body.dragging-row * { cursor: grabbing !important; user-selec
   .liansheet { margin-top: 16px; }
   .lianh {
     display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
-    margin-bottom: 8px;
-    font-size: var(--fs-body); font-weight: 600; color: var(--text);
+    margin-bottom: 12px; padding-bottom: 6px;
+    font-size: var(--fs-display); font-weight: 800; color: var(--text);
+    border-bottom: 1px solid var(--line-strong);
   }
   .lianh span { font-size: var(--fs-micro); font-weight: 400; color: var(--text-3); }
   /* 列宽由渲染器按每列最长格算好，写进 <colgroup>：十五本列数 4~7 不等，
@@ -2930,7 +2929,7 @@ body.dragging-row, body.dragging-row * { cursor: grabbing !important; user-selec
   }
   #editor table.f td.e:has(input:placeholder-shown) button {
     color: var(--text-3);
-    background: transparent;
+    background: var(--panel-3);
     border-color: var(--line);
     font-weight: 400;
   }
@@ -3008,14 +3007,61 @@ body.dragging-row, body.dragging-row * { cursor: grabbing !important; user-selec
     display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px;
     margin-top: 6px;
   }
+  /* ---- the strip toggles are pills, open or shut ------------------------
+     Reported 2026-11-29: 「红框这些按钮，点开了之后也要是按钮的形状才行，
+     不然用户不知道该怎么收起展开的内容」.  Shut, each toggle used to be a
+     28px bordered card and read as a button.  Opened, the same summary fell
+     back to bare text at the top of a 320px panel, so the one control the
+     reader needs to fold it away again was the only thing on screen that did
+     not look clickable.
+     So the shape lives on the SUMMARY, not on the <details>: shut it is a
+     light-green pill like every other control in the tool, open it keeps the
+     identical pill and adds a caret pointing back up.  The panel itself drops
+     its frame when shut (a pill inside a card reads as two nested boxes) and
+     the body gets its own surface only while open. */
   #editor .edtools .fxbox {
-    margin-top: 0; padding: 0 8px; min-width: 0; flex: 0 1 auto;
+    margin-top: 0; padding: 0; min-width: 0; flex: 0 1 auto;
+    border: 0; border-radius: 0; background: none;
   }
-  #editor .edtools details[open] { flex-basis: 100%; padding-bottom: 12px; }
-  #editor .edtools .fxhead { align-items: baseline; line-height: 28px; gap: 8px; }
+  /* The opened box keeps its own place in the row and takes the full width:
+     the pill you just clicked stays exactly where it was, its body unfolds
+     under it, and the other six pills slide down past the body.  Tried the
+     other way round first (`order: 1` so the body always sat below the whole
+     strip) and it read worse: the pill you clicked jumped to a second row, so
+     the control moved away from the place you had just pointed at. */
+  #editor .edtools .fxbox[open] { flex-basis: 100%; }
+  #editor .edtools .fxhead {
+    align-items: center; gap: 8px;
+    height: 28px; width: max-content; max-width: 100%;
+    padding: 0 12px; white-space: nowrap;
+    border: 1px solid var(--accent-line); border-radius: var(--r-pill);
+    background: var(--accent-soft); color: var(--accent-ink);
+    cursor: pointer; list-style: none;
+  }
+  #editor .edtools .fxhead::-webkit-details-marker { display: none; }
+  #editor .edtools .fxhead::marker { content: ""; }
+  #editor .edtools .fxhead::after {
+    content: ""; flex: none;
+    width: 6px; height: 6px; margin-left: 2px;
+    border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+    transform: translateY(-1px) rotate(45deg);
+  }
+  #editor .edtools .fxbox[open] > .fxhead::after {
+    transform: translateY(1px) rotate(-135deg);
+  }
+  #editor .edtools .fxhead:hover {
+    background: var(--accent); border-color: var(--accent); color: var(--on-dark);
+  }
+  #editor .edtools .fxhead:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px;
+  }
   #editor .edtools .fxhead .t { font-size: var(--fs-body); font-weight: 600; }
   #editor .edtools .fxhead .s { font-size: var(--fs-micro); }
-  #editor .edtools .fxbody { padding-top: 4px; }
+  #editor .edtools .fxbox[open] > .fxbody {
+    margin-top: 8px; padding: 12px;
+    border: 1px solid var(--line); border-radius: var(--r-surface);
+    background: var(--panel-2);
+  }
   #editor .edul { margin: 0; padding-left: 20px; }
   #editor .edul li { line-height: 1.5; font-size: var(--fs-body); color: var(--text-2); }
   #editor .edul li b { color: var(--text); font-weight: 600; }
@@ -3047,7 +3093,7 @@ body.dragging-row, body.dragging-row * { cursor: grabbing !important; user-selec
      this rule the row reads as one flat pile and the tower is somewhere in it. */
   #editor .edclslab {
     flex-basis: 100%; margin-top: 6px;
-    font-size: var(--fs-micro); font-weight: 600; color: var(--text-2);
+    font-size: var(--fs-body); font-weight: 700; color: var(--text-2);
   }
   #editor .edrelfirst { margin-top: 6px; }
   #editor .edtools #edrel .fxbody { max-height: 320px; overflow: auto; }
@@ -3112,6 +3158,82 @@ body.dragging-row, body.dragging-row * { cursor: grabbing !important; user-selec
   #editor #edicn .icl2 { color: var(--text-3); }
   #editor #edicn .icfile { margin-top: 8px; font-size: var(--fs-micro); color: var(--text-2); }
   #editor #edicn .chip { margin-top: 8px; }
+  /* 改文字: a PARAGRAPH, not a one-line box.  These four columns hold
+     sentences -- 帮助条 for a unit runs to several hundred characters and the
+     shipped 说明 carries line breaks inside it -- so the writing surface is a
+     textarea that fills the panel, with the character count beside its button.
+     The .icrow/.icwords rules above are scoped to #edicn (they belong to the
+     picture pane) and never reached this one, which is why the input landed at
+     the browser's default width and read as a box nobody could write in. */
+  #editor #edtext .txrow { display: flex; flex-direction: column; gap: 4px;
+                           margin-top: 12px; }
+  #editor #edtext .txhead { display: flex; flex-wrap: wrap; align-items: baseline;
+                            gap: 8px; min-width: 0; }
+  #editor #edtext .txhead .t { font-size: var(--fs-body); color: var(--text); }
+  #editor #edtext .txhead .n { font-size: var(--fs-micro); color: var(--text-3); }
+  #editor #edtext .txnow { font-size: var(--fs-micro); color: var(--text-3);
+                           max-width: var(--measure); white-space: pre-wrap;
+                           overflow-wrap: anywhere; }
+  /* A column this build does not carry is not an empty box to type into:
+     writing there would need the record to grow a field it does not have. */
+  #editor #edtext .txnow.none { color: var(--warn-ink); }
+  #editor #edtext textarea {
+    width: 100%; min-height: 96px; resize: vertical;
+    font: inherit; color: var(--text); background: var(--panel);
+    border: 1px solid var(--line-strong); border-radius: var(--r-control);
+    padding: 8px; line-height: 1.6;
+  }
+  #editor #edtext textarea:focus {
+    outline: none; border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+  }
+  #editor #edtext .txfoot { display: flex; flex-wrap: wrap; align-items: center;
+                            gap: 8px; }
+  #editor #edtext .txcount { font-size: var(--fs-micro); color: var(--text-3); }
+  #editor #edtext .txcount.over { color: var(--bad); }
+  #editor #edtext .chip { height: 28px; }
+  /* 预填 + 标记 + 预览。
+     预填：空框等于让玩家照着游戏里印的那段自己背一遍，188 字的长说明背不动。
+     标记按钮：`<b>` / `<GREY>` / `<cost>` 不是猜的写法，扫 shipped 表能数出来
+     （`<b>` 1,974 次、`<cost>` 641、五种颜色各 ~370），玩家没见过这张表。
+     预览：尖括号在输入框里看不出游戏会印成什么样，预览按游戏的读法画一遍。 */
+  /* The mark palette is one bar for the whole tool, so it stays put while the
+     rows scroll under it; without the background the rows show through it. */
+  #editor #edtext .txpal {
+    position: sticky; top: 0; z-index: 1;
+    /* No margin: a sticky box does not paint its margin, so an 8px top margin
+       let the row underneath show through as a sliver of text above the chips. */
+    margin: 0; padding: 8px 0;
+    background: var(--panel);
+  }
+  #editor #edtext .txchips { display: flex; flex-wrap: wrap; gap: 6px; }
+  #editor #edtext .txchips .chip {
+    padding: 0 8px; font-family: ui-monospace, monospace;
+  }
+  #editor #edtext .txsay {
+    margin-top: 6px; font-size: var(--fs-micro); color: var(--text-2);
+  }
+  /* The preview reads as the game's own tooltip: a tinted card, paragraph
+     line breaks kept, colour tags actually coloured. */
+  #editor #edtext .txprev {
+    margin-top: 6px; padding: 8px 12px;
+    background: var(--panel-2); border: 1px solid var(--line);
+    border-radius: var(--r-control);
+    font-size: var(--fs-body); line-height: 1.6; color: var(--text);
+    white-space: pre-wrap; overflow-wrap: anywhere;
+  }
+  #editor #edtext .pv-b { font-weight: 600; }
+  #editor #edtext .pv-i { font-style: italic; }
+  #editor #edtext .pv-num { color: var(--accent-ink); font-weight: 600; }
+  #editor #edtext .pv-none { color: var(--text-3); }
+  #editor #edtext .pv-grey { color: var(--text-3); }
+  #editor #edtext .pv-blue { color: var(--mk-blue); }
+  #editor #edtext .pv-red { color: var(--mk-red); }
+  #editor #edtext .pv-green { color: var(--mk-green); }
+  #editor #edtext .pv-yellow { color: var(--mk-yellow); }
+  #editor #edtext .pv-purple { color: var(--mk-purple); }
+  #editor #edtext .pv-orange { color: var(--mk-orange); }
+  #editor #edtext .pv-aqua { color: var(--mk-aqua); }
   /* The pending-edit header: the buffer lives in the server process, and the
      build is one 93 MB write, so the player needs the count and the one button
      that commits it in the same glance. */
@@ -3139,11 +3261,13 @@ body.dragging-row, body.dragging-row * { cursor: grabbing !important; user-selec
      same kind of control.  A micro label above each band is cheaper than eight
      boxes, and it survives the 1100px column. */
   #editor .seclab {
-    margin-top: 12px;
-    font-size: var(--fs-micro);
-    font-weight: 600;
-    color: var(--text-2);
-    letter-spacing: 0.02em;
+    margin-top: 16px;
+    padding-bottom: 6px;
+    font-size: var(--fs-display);
+    font-weight: 800;
+    color: var(--text);
+    letter-spacing: 0;
+    border-bottom: 1px solid var(--line-strong);
   }
   #editor .seclab + .fgroup { margin-top: 6px; }
 
@@ -3237,11 +3361,11 @@ body.dragging-row, body.dragging-row * { cursor: grabbing !important; user-selec
   #fidx .seclab {
     position: sticky; top: 0; z-index: 1;
     display: block;
-    margin: 0; padding: 12px 2px 4px;
-    font-size: var(--fs-micro); line-height: 16px;
-    color: var(--text-2);
+    margin: 0; padding: 12px 2px 6px;
+    font-size: var(--fs-display); font-weight: 800; line-height: 1.25;
+    color: var(--text);
     background: var(--panel);
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px solid var(--line-strong);
   }
   #fidx .seclab:first-child { margin-top: 0; }
   #fidx .firow:first-child .seclab { margin-top: 2px; }
@@ -3591,6 +3715,102 @@ body.dragging-row, body.dragging-row * { cursor: grabbing !important; user-selec
   #notice .ngap { flex: 1; }
   #notice .nfoot button.primary { min-width: 96px; }
 
+  /* 教程入口。 Asked for 2026-11-29: 「在这里写上明显字体：教程：<url>，或者把这个
+     链接换成按钮直接打开」.  It sits between the statements and the footer so it is
+     read last among the rules but cannot be mistaken for one: the label is the
+     same size as a card title and the button is a chip one step larger than the
+     default, because a 14px address inside a paragraph is what he could not see. */
+  #notice .ntut {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+    margin: 0 20px; padding: 12px 16px;
+    border: 1px solid var(--accent-line); border-radius: var(--r-surface);
+    background: var(--accent-soft);
+  }
+  #notice .ntutlab {
+    font-size: var(--fs-title); font-weight: 800; letter-spacing: 0;
+    color: var(--accent-ink);
+  }
+  #notice .ntut .chip {
+    font-size: var(--fs-title); font-weight: 600; padding: 8px 16px;
+  }
+  /* The address stays visible as text: the button can fail to hand it to a
+     browser, and an address that only exists inside a click handler cannot be
+     copied by hand.  Smaller than the label on purpose -- the label is the sign,
+     this is the fine print. */
+  #notice .ntuturl {
+    font-family: Consolas, "Courier New", monospace;
+    font-size: var(--fs-micro); color: var(--text-2);
+    overflow-wrap: anywhere;
+  }
+
+  /* ==========================================================================
+     The update window.  Asked for 2026-11-29: 「开启工具后自动检测到新版本时,
+     是否会弹窗提示新版本更新,以及新版本的更新内容」.  It is a second screen with
+     the same shape as the notice above (a titled bar, a close mark, a list, two
+     buttons at the right) because the player already knows how to read that one.
+     It is NOT the notice reused: the notice is a statement the tool makes once a
+     week, this is an answer to a question asked at every start, and the two must
+     be able to appear for different reasons without either stealing the text.
+     z-index 82 sits above the notice (80): if both are due the notice opens
+     first and this one waits, but once the player closes the notice the update
+     still has to land on top of the page.
+     ========================================================================== */
+  #updatenew {
+    position: fixed; inset: 0; z-index: 82;
+    display: none; align-items: center; justify-content: center;
+    padding: 24px;
+    background: var(--overlay);
+  }
+  #updatenew.open { display: flex; }
+  #updatenew .uppanel {
+    width: min(560px, 100%);
+    max-height: 100%;
+    overflow: auto;
+    color: var(--text);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--r-surface);
+    box-shadow: var(--shadow-lift);
+  }
+  #updatenew .uphead {
+    display: flex; align-items: center; gap: 8px;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--line);
+  }
+  #updatenew .uptitle {
+    flex: 1; min-width: 0;
+    font-size: var(--fs-title); font-weight: 600;
+    color: var(--text);
+  }
+  #updatenew .upx {
+    flex: none; width: 28px; height: 28px; padding: 0;
+    color: var(--text-3);
+    background: transparent; border-color: transparent;
+    font-size: var(--fs-title);
+  }
+  #updatenew .upx:hover { color: var(--text); background: var(--panel-2); }
+  #updatenew .upbody { padding: 16px 20px; }
+  #updatenew .upnow {
+    margin: 0 0 16px; max-width: var(--measure);
+    font-size: var(--fs-body); color: var(--text-2);
+  }
+  #updatenew .upwhat {
+    margin: 0;
+    font-size: var(--fs-body); font-weight: 600; color: var(--text);
+  }
+  #updatenew .uplist { margin: 8px 0 0; padding: 0 0 0 20px; list-style: disc; }
+  #updatenew .uplist li {
+    margin: 0 0 8px; max-width: var(--measure);
+    font-size: var(--fs-body); color: var(--text-2);
+  }
+  #updatenew .uplist li:last-child { margin-bottom: 0; }
+  #updatenew .upfoot {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    padding: 12px 20px 20px;
+  }
+  #updatenew .upgap { flex: 1; }
+  #updatenew .upfoot button.primary { min-width: 96px; }
+
   /* ==========================================================================
      Misc
      ========================================================================== */
@@ -3925,7 +4145,11 @@ body.dragging-row, body.dragging-row * { cursor: grabbing !important; user-selec
   border-top: 1px solid var(--line);
   padding: 12px 0 0;
 }
-#card-edit .cedithead { font-weight: 600; margin-bottom: 8px; }
+#card-edit .cedithead {
+  font-size: var(--fs-display); font-weight: 800;
+  margin-bottom: 12px; padding-bottom: 6px;
+  border-bottom: 1px solid var(--line-strong);
+}
 #card-edit .cslot { margin-bottom: 12px; }
 #card-edit .cslotrow {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
@@ -4841,6 +5065,18 @@ body.dragging-row, body.dragging-row * { cursor: grabbing !important; user-selec
     display: block; margin-top: 4px;
     font-size: var(--fs-micro); color: var(--text-2);
   }
+  /* The button a failure carries.  It sits under the sentence, on its own
+     line, and it is the same pill as every other control in the panel: the
+     point of it is that a dead end in this log has one thing to press. */
+  .pturn .act {
+    /* flex, not inline-flex: the sentence above ends in a full stop and the
+       pill has to start a line of its own, otherwise it reads as another
+       clause of the sentence rather than as the thing to press. */
+    display: flex; width: max-content; max-width: 100%; margin-top: 8px;
+    color: var(--on-dark); background: var(--accent);
+    border-color: var(--accent);
+  }
+  .pturn .act:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
   #pet-in {
     padding: 8px; min-height: 48px; max-height: 120px; resize: vertical;
     font-family: inherit; font-size: var(--fs-body); line-height: 1.6;
@@ -4935,14 +5171,32 @@ body.dragging-row, body.dragging-row * { cursor: grabbing !important; user-selec
      the click meant for the ball is worse than no bubble. */
   #pet-bubble {
     position: absolute; bottom: calc(100% + 8px); right: 0;
-    display: none; width: 176px; padding: 8px;
+    display: none; width: 268px; padding: 8px;
     font-size: var(--fs-micro); font-weight: 400; line-height: 1.55;
     text-align: left; white-space: normal;
     color: var(--text); background: var(--panel);
     border: 1px solid var(--line); border-radius: var(--r-surface);
     box-shadow: var(--shadow-lift); pointer-events: none;
   }
+  /* 表情包 + 文字：图在左、字在右，图自己一块 56px 的方形，字占剩下的。
+     只弹图（.solo）的时候气泡收成刚好裹住图的正方形，不留一条空气。 */
+  #pet-bubble.on.withemo {
+    display: flex; align-items: center; gap: 8px;
+  }
+  #pet-bubble.solo { width: 72px; padding: 8px; }
+  #pet-bubble .pemo {
+    flex: none; width: 56px; height: 56px; object-fit: contain;
+    image-rendering: auto;
+  }
+  #pet-bubble .ptxt { flex: 1 1 auto; min-width: 0; }
+  #pet-bubble.solo .pemo { width: 56px; height: 56px; margin: 0 auto; }
+  /* 气泡里那张图不跟着 #pet-btn 的缩放走，它是独立的一张图。
+     `image-rendering` 留 auto：像素图会糊，这套是矢量风平涂，缩到 56 依然锐。 */
   #pet-bubble.on { display: block; }
+  /* 面板一开，气泡就退场：两者都挂在 bottom: calc(100% + 8px)，
+     同一条位置，气泡后画在上面，刚好盖住面板的输入框。 面板里已经
+     有完整对话，气泡那句话在那儿是重复的。 */
+  #pet.open #pet-bubble { display: none; }
   /* Same problem as the panel, same answer, decided separately: the bubble
      also appears when the panel is shut (a pat, a stray thought), so it cannot
      borrow the panel's flip.  A remark that renders off the top of the window
@@ -4950,6 +5204,208 @@ body.dragging-row, body.dragging-row * { cursor: grabbing !important; user-selec
   #pet.bdown #pet-bubble { bottom: auto; top: calc(100% + 8px); }
   #pet.side-left #pet-bubble { right: auto; left: 0; }
   #pet-bond { font-size: var(--fs-micro); color: var(--text-2); }
+  /* ---- 彩蛋：游戏里回车弹出的那条聊天带 --------------------------------
+     不是「仿一个对话框」，是照着游戏里那一条画的：实测截图 1060x214 上
+     有一条 rgb(66,66,66) 的实心长带，y=83..122 整条等值、高 40px，左端一
+     个「聊天」标签，右边是一行输入，**没有圆角、没有边框、没有阴影层次**。
+     所以这里不写 border-radius（直角是原版的样子），也不用 --panel。 */
+  #chatband {
+    position: fixed; left: 50%; bottom: 90px;
+    width: min(745px, calc(100% - 32px));
+    display: none; align-items: center; gap: 8px;
+    height: 40px; padding: 0 8px;
+    background: var(--chat-band);
+    box-shadow: var(--shadow-lift);
+    transform: translateX(-50%);
+    z-index: 70;
+  }
+  #chatband.on { display: flex; }
+  #chatband .cbmark {
+    flex: none; font-size: var(--fs-micro); color: var(--chat-dim);
+  }
+  #chatband .cbin {
+    flex: 1 1 auto; min-width: 0; height: 28px; padding: 0 2px;
+    font-family: inherit; font-size: var(--fs-body);
+    color: var(--chat-ink); background: none; border: 0;
+  }
+  #chatband .cbin:focus-visible { outline: 2px solid var(--chat-edge); outline-offset: 0; }
+  #chatband .cbhint {
+    flex: none; font-size: var(--fs-micro); color: var(--chat-dim);
+  }
+  /* ---- 升龙拳（彩蛋解锁后才有的栏位） ----------------------------------
+     码是游戏里那几个字符串的原文，不是官网面板上的本地化键名：键名全大写、
+     没有空格，抄进聊天框一个字都不认；原文全小写、带空格和撇号。两者长得
+     像是有原因的（CHEATPANEL_ROBINHOOD 就该配 robin hood），但只有后者能生效。 */
+  /* 页面标题下面那一个「秘籍」：它标的是整段秘籍码，不是其中一组。
+     字号与分组标题同为 22/800 是故意的 -- 做小一号它就会比自家的
+     「单位 / 资源」还轻，层级倒过来；分开它们的是颜色：这里用强调绿，
+     分组标题用浅绿底加色条。 */
+  .box > h3.sechead {
+    margin: 24px 0 0;
+    font-size: var(--fs-display); font-weight: 800;
+    color: var(--accent-ink); letter-spacing: 0;
+  }
+  .cheatgrp {
+    padding: 12px 12px 8px 12px;
+    font-size: var(--fs-display); font-weight: 800;
+    color: var(--text); letter-spacing: 0;
+    border-left: 4px solid var(--accent);
+  }
+  .cheatrow {
+    display: flex; align-items: baseline; gap: 8px;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  .cheatrow .cname { flex: 0 0 128px; font-size: var(--fs-body); color: var(--text); }
+  .cheatrow .ccode {
+    flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: var(--fs-body); color: var(--text-2);
+  }
+  .cheatrow .cnote { flex: 0 1 208px; font-size: var(--fs-micro); color: var(--text-3); }
+  .cheatrow .cegg { flex: none; }
+  /* 内存修改面板。一行的三个槽位是「名字 / 数 / 按钮」，名字列定宽，
+     数那一列也定宽，这样二十几行读下来是同一条竖线，而不是每行各走各的。 */
+  .mrow {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 8px; border-bottom: 1px solid var(--line);
+  }
+  /* 四列四条竖线：名字 / 数字 / 勾选 / 按钮。名字列给足宽度，长标题
+     宁可整行留白也不要折成两行 -- 一折，下面的行就跟它错位了。 */
+  .mrow .mname {
+    flex: 0 0 208px; min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: var(--fs-body); color: var(--text);
+  }
+  .mrow .mnum {
+    flex: 0 0 104px; text-align: right;
+    font-family: Consolas, "Courier New", monospace;
+    font-variant-numeric: tabular-nums;
+  }
+  /* No row carries a note: the right-hand column is the buttons own space. */
+  .mrow .mchk {
+    display: flex; align-items: center; gap: 6px; flex: 0 0 76px;
+    white-space: nowrap;
+    font-size: var(--fs-micro); color: var(--text-2); cursor: pointer;
+  }
+  /* 缺槽的空位，宽度与它替掉的那个槽一致，免得整表走成锯齿。 */
+  .mrow .mslot { flex: 0 0 104px; }
+  .mrow .mslot-chk { flex: 0 0 76px; }
+  .box input[type=checkbox] { flex: none; width: 16px; height: 16px; padding: 0; }
+  /* 只读的读数行：同样的三槽，但第三个槽是一整句状态，不是按钮。 */
+  .mrow .mread {
+    flex: 1 1 auto; min-width: 0; font-size: var(--fs-micro);
+    color: var(--text-2); font-variant-numeric: tabular-nums;
+  }
+  /* 自检：一行一条判据。左边四个字说结论，中间说人话，右边只给能
+     当场修的那几项一个按钮 -- 不能修的给了按钮才是骗人。 */
+  .selfchk {
+    margin-top: 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-control);
+    padding: 8px 0;
+  }
+  .selfhead {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 8px 8px;
+  }
+  .selfsum {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: var(--fs-body);
+    color: var(--text-2);
+  }
+  .srow {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border-top: 1px solid var(--line);
+    font-size: var(--fs-micro);
+  }
+  .sbad {
+    flex: 0 0 40px;
+    font-weight: 700;
+  }
+  .srow.ok .sbad { color: var(--ok); }
+  .srow.warn .sbad { color: var(--warn); }
+  .srow.bad .sbad { color: var(--bad); }
+  .srow.na .sbad { color: var(--text-3); }
+  .snm {
+    flex: 0 0 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text);
+    font-weight: 600;
+  }
+  .sdt {
+    flex: 1 1 auto;
+    min-width: 0;
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+  }
+  /* 面板本身不换底：这张卡是浅色玻璃，刷黑就成了另一套界面。要的是
+     一眼看清哪一行能动：分组标题用强调绿，按钮填成实心药丸，数值框
+     加粗描边，其余继续跟着页面 token 走。 */
+  #cheat-panel {
+    margin-top: 12px; padding: 4px 0;
+    border: 1px solid var(--line);
+    border-radius: var(--r-control);
+  }
+  /* 分组标题给一层淡底：二十五行的表里没有这层底，眼睛找不到段落边界。 */
+  #cheat-panel .cheatgrp {
+    padding: 12px 12px 8px 12px;
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    font-size: var(--fs-display); font-weight: 800;
+    border-bottom: 1px solid var(--accent-line);
+    border-left: 4px solid var(--accent);
+    letter-spacing: 0;
+  }
+  #cheat-panel .mrow {
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  #cheat-panel .mrow:last-child { border-bottom: 0; }
+  /* 全开 / 全关：只有按钮，靠右对齐，读起来是这一组的操作结尾。 */
+  /* 全开 / 全关 stand at the head of the group, so they start at the left
+     edge like every other row and not out in the right margin. */
+  #cheat-panel .mrow.bare { justify-content: flex-start; gap: 8px; }
+  #cheat-panel input.mnum {
+    background: var(--panel);
+    border-color: var(--line-strong);
+  }
+  #cheat-panel input.mnum:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+  }
+  #cheat-panel input[type=checkbox] { accent-color: var(--accent); }
+  /* 按钮原来透明底灰边，混在行里像一段文字。填成实心药丸才推得出来；
+     还原那种反倒留成空心，免得手滑。 */
+  #cheat-panel .chip {
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    border-color: var(--accent-line);
+    font-weight: 600;
+  }
+  #cheat-panel .chip:hover {
+    background: var(--accent);
+    color: var(--on-dark);
+    border-color: var(--accent);
+  }
+  #cheat-panel .chip.tr-warn {
+    background: var(--panel-3);
+    color: var(--text-2);
+    border-color: var(--line-strong);
+  }
+  #cheat-panel .chip.tr-warn:hover {
+    background: var(--text-2);
+    color: var(--on-dark);
+    border-color: var(--text-2);
+  }
   /* One keyframes block only.  The acceptance gate treats anything after `}` as
      a selector, so a second animation would register `50%` twice and red the
      duplicate-selector check. */
@@ -5148,6 +5604,9 @@ body.dragging-row, body.dragging-row * { cursor: grabbing !important; user-selec
     <button class="navitem" id="nav-lian"><svg class="ni st" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.3 3.4h11.4M2.3 8h11.4M2.3 12.6h6.6"/></svg><span class="nv">文联</span></button>
     <button class="navitem" id="nav-settings"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg><span class="nv">设置</span></button>
     <button class="navitem" id="nav-about"><svg class="ni st" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.1"/><path d="M8 7.1v4.4"/><circle cx="8" cy="4.7" r=".8" fill="currentColor" stroke="none"/></svg><span class="nv">关于</span></button>
+    <!-- 升龙拳是彩蛋栏位：解锁前它不在 VIEWS 里，那条 hidden 也摘不掉。
+         放在末尾是因为它不该在视觉上抢位。 -->
+    <button class="navitem" id="nav-cheat" hidden><svg class="ni st" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.9 9.6 6.4 14.1 8 9.6 9.6 8 14.1 6.4 9.6 1.9 8 6.4 6.4z"/><path d="M3.1 2.4v1.8M2.2 3.3h1.8"/></svg><span class="nv">升龙拳</span></button>
   </div>
   <!-- Band three.  The rail used to jump from four nav rows straight to the
        footer, leaving 543px of nothing at 1237x880.  That band is where a
@@ -5213,6 +5672,7 @@ body.dragging-row, body.dragging-row * { cursor: grabbing !important; user-selec
       <button id="btn-rebuild" data-i18n="btn.rebuild">重建并重装</button>
       <button id="btn-getnew" hidden>下载并装好</button>
     </div>
+    <div id="bannerbar"></div>
   </div>
 <section class="view on" id="view-home">
     <div class="box">
@@ -5305,6 +5765,7 @@ body.dragging-row, body.dragging-row * { cursor: grabbing !important; user-selec
           </div>
           <button id="btn-build" class="primary foot" data-i18n="btn.build">生成并安装</button>
         </div>
+        <div id="buildbar"></div>
         <div class="row">
           <div class="field">
             <label class="hint" for="desc">简介（模组界面里那段说明，可以留空，长度不限）</label>
@@ -5637,6 +6098,7 @@ body.dragging-row, body.dragging-row * { cursor: grabbing !important; user-selec
           <button id="btn-repair" class="chip" data-i18n="btn.repair">自检更新模组</button>
           <button id="btn-repair-all" class="chip hide" data-i18n="btn.repair_all">全部一键适配</button>
         </div>
+        <div id="repairbar"></div>
         <div id="repair"></div>
       </div>
     </div>
@@ -5831,6 +6293,69 @@ body.dragging-row, body.dragging-row * { cursor: grabbing !important; user-selec
      copied rather than followed: this window is a WebView pointed at the local
      server, so an ordinary link would navigate the workshop away from itself
      and there is no Back button to come home with. -->
+<section class="view" id="view-cheat">
+  <div class="box">
+    <h2>升龙拳</h2>
+    <h3 class="sechead">秘籍</h3>
+    <div class="hint">游戏内回车后复制粘贴使用，用了秘籍后无法获取成就。</div>
+    <div id="cheat-list">
+      <div class="cheatgrp">单位</div>
+      <div class="cheatrow"><span class="cname">眼镜蛇跑车</span><span class="ccode">how do you turn this on</span><span class="cnote">你的城镇中心出兵</span><button class="chip cegg" data-code="how do you turn this on">复制</button></div>
+      <div class="cheatrow"><span class="cname">破坏者</span><span class="ccode">to smithereens</span><span class="cnote">自爆</span><button class="chip cegg" data-code="to smithereens">复制</button></div>
+      <div class="cheatrow"><span class="cname">VDML</span><span class="ccode">i love the monkey head</span><span class="cnote">探路，不能打</span><button class="chip cegg" data-code="i love the monkey head">复制</button></div>
+      <div class="cheatrow"><span class="cname">狂暴猴孩</span><span class="ccode">furious the monkey boy</span><span class="cnote">血少，伤害极高</span><button class="chip cegg" data-code="furious the monkey boy">复制</button></div>
+      <div class="cheatrow"><span class="cname">企鹅</span><span class="ccode">i don't exist</span><button class="chip cegg" data-code="i don't exist">复制</button></div>
+      <div class="cheatrow"><span class="cname">羊驼阿弗瑞德</span><span class="ccode">alpaca simulator</span><span class="cnote">强得离谱</span><button class="chip cegg" data-code="alpaca simulator">复制</button></div>
+      <div class="cheatrow"><span class="cname">骑鲨圣猫</span><span class="ccode">catzor</span><button class="chip cegg" data-code="catzor">复制</button></div>
+      <div class="cheatrow"><span class="cname">控制自然生物</span><span class="ccode">natural wonders</span><span class="cnote">交出文明控制权，不可逆</span><button class="chip cegg" data-code="natural wonders">复制</button></div>
+      <div class="cheatgrp">资源</div>
+      <div class="cheatrow"><span class="cname">木材 +10000</span><span class="ccode">lumberjack</span><button class="chip cegg" data-code="lumberjack">复制</button></div>
+      <div class="cheatrow"><span class="cname">食物 +10000</span><span class="ccode">cheese steak jimmy's</span><button class="chip cegg" data-code="cheese steak jimmy's">复制</button></div>
+      <div class="cheatrow"><span class="cname">黄金 +10000</span><span class="ccode">robin hood</span><button class="chip cegg" data-code="robin hood">复制</button></div>
+      <div class="cheatrow"><span class="cname">石料 +10000</span><span class="ccode">rock on</span><button class="chip cegg" data-code="rock on">复制</button></div>
+      <div class="cheatrow"><span class="cname">四种资源 +100000</span><span class="ccode">ninjalui</span><span class="cnote">一次给满</span><button class="chip cegg" data-code="ninjalui">复制</button></div>
+      <div class="cheatgrp">地图</div>
+      <div class="cheatrow"><span class="cname">显示地图</span><span class="ccode">marco</span><span class="cnote">再输一次关闭</span><button class="chip cegg" data-code="marco">复制</button></div>
+      <div class="cheatrow"><span class="cname">消除战争迷雾</span><span class="ccode">polo</span><span class="cnote">再输一次关闭</span><button class="chip cegg" data-code="polo">复制</button></div>
+      <div class="cheatgrp">建造与科技</div>
+      <div class="cheatrow"><span class="cname">瞬间建造采集</span><span class="ccode">aegis</span><span class="cnote">对所有人生效，再输一次关闭</span><button class="chip cegg" data-code="aegis">复制</button></div>
+      <div class="cheatrow"><span class="cname">免费科技</span><span class="ccode">tech tech one two free</span><span class="cnote">要先在活动里解锁</span><button class="chip cegg" data-code="tech tech one two free">复制</button></div>
+      <div class="cheatrow"><span class="cname">256 倍研究速度</span><span class="ccode">going above and beyond</span><span class="cnote">要先在活动里解锁</span><button class="chip cegg" data-code="going above and beyond">复制</button></div>
+      <div class="cheatrow"><span class="cname">人口上限 1000</span><span class="ccode">my cpu can handle it</span><span class="cnote">要先在活动里解锁</span><button class="chip cegg" data-code="my cpu can handle it">复制</button></div>
+      <div class="cheatgrp">胜负</div>
+      <div class="cheatrow"><span class="cname">立即获胜</span><span class="ccode">i r winner</span><button class="chip cegg" data-code="i r winner">复制</button></div>
+      <div class="cheatrow"><span class="cname">消灭其余玩家</span><span class="ccode">black death</span><span class="cnote">盟友也会被打</span><button class="chip cegg" data-code="black death">复制</button></div>
+      <div class="cheatrow"><span class="cname">自杀</span><span class="ccode">wimpywimpywimpy</span><button class="chip cegg" data-code="wimpywimpywimpy">复制</button></div>
+      <div class="cheatrow"><span class="cname">击败指定对手</span><span class="ccode">torpedo1</span><span class="cnote">末尾数字换成对手编号 1 到 8</span><button class="chip cegg" data-code="torpedo1">复制</button></div>
+      <div class="cheatgrp">杂项</div>
+      <div class="cheatrow"><span class="cname">鸟变风暴犬</span><span class="ccode">woof woof</span><button class="chip cegg" data-code="woof woof">复制</button></div>
+      <div class="cheatrow"><span class="cname">激光武器的人</span><span class="ccode">photon man</span><span class="cnote">要先在活动里解锁</span><button class="chip cegg" data-code="photon man">复制</button></div>
+    </div>
+  </div>
+
+  <div class="box">
+    <h2 class="h2warn">单机修改器<span class="h2warn-t">注意：仅限单人模式。使用即同意以下准则：出现的任何情况均与本工具、开发者和官方无关</span></h2>
+    <div class="hint" id="cheat-state">还没连上游戏。进单人局后点「连上游戏」。</div>
+    <div class="row">
+      <button class="chip" id="cheat-attach">连上游戏</button>
+      <button class="chip" id="cheat-detach">断开</button>
+      <button class="chip" id="cheat-refresh">刷新读数</button>
+    </div>
+    <!-- 面板由 cheatWire 生成：每一行是「一个数 + 一个写入按钮」。
+         行自己生成而不是写死在这里，是因为这些行和后端的动词表一一对应，
+         分成两处写迟早会漏掉一个。 -->
+    <div class="selfchk" id="selfchk">
+      <div class="selfhead">
+        <span class="selfsum" id="selfsum">点「自检」把每一层都验一遍</span>
+        <button class="chip" id="selfrun">自检</button>
+        <button class="chip" id="selffix" disabled>修复</button>
+      </div>
+      <div id="selflist"></div>
+    </div>
+    <div id="cheat-panel"></div>
+  </div>
+</section>
+
 <section class="view" id="view-about">
   <div class="box">
     <h2>关于</h2>
@@ -6279,12 +6804,43 @@ body.dragging-row, body.dragging-row * { cursor: grabbing !important; user-selec
              alt="插画：一个白发角色低头看着手机，背后是一整面屏幕">
       </figure>
     </div>
+    <div class="ntut">
+      <span class="ntutlab">教程</span>
+      <button class="chip" id="notice-tut">打开 B 站图文教程</button>
+      <span class="ntuturl" id="notice-tut-url">https://www.bilibili.com/opus/1275265241515556867</span>
+    </div>
     <div class="nfoot">
       <label class="nweek" for="notice-week">
         <input type="checkbox" id="notice-week"> 本周不再提示
       </label>
       <span class="ngap"></span>
       <button class="primary" id="notice-ok">我知道了</button>
+    </div>
+  </div>
+</div>
+
+
+<!-- The update window.  Sits between the notice and the card picker, which is
+     also where design rule 10 stops counting the primary class: while a modal is
+     up the page behind it cannot be pressed, so the two never compete. -->
+<!-- Reported 2026-11-29: 「开启工具后自动检测到新版本时,是否会弹窗提示新版本更新,
+     以及新版本的更新内容」.  The banner and the about page already said it; what
+     was missing was a window the player cannot miss on the day it happens. -->
+<div id="updatenew" role="dialog" aria-modal="true" aria-labelledby="updatenew-title">
+  <div class="uppanel">
+    <div class="uphead">
+      <span class="uptitle" id="updatenew-title">工具有新版本</span>
+      <button class="upx" id="updatenew-x" aria-label="关掉这个窗口">×</button>
+    </div>
+    <div class="upbody">
+      <p class="upnow" id="updatenew-now"></p>
+      <p class="upwhat" id="updatenew-what">新版本改了什么</p>
+      <ul class="uplist" id="updatenew-list"></ul>
+    </div>
+    <div class="upfoot">
+      <span class="upgap"></span>
+      <button class="chip" id="updatenew-later">以后再说</button>
+      <button class="primary" id="updatenew-go">下载并装好</button>
     </div>
   </div>
 </div>
@@ -6370,6 +6926,14 @@ body.dragging-row, body.dragging-row * { cursor: grabbing !important; user-selec
     </div>
   </div>
   <div id="pet-bubble" aria-live="polite"></div>
+  <!-- 彩蛋的输入带。 它是照着游戏里回车弹出的那一条画的：深灰实心、直角、
+       左边「聊天」、右边一行输入。 平时 display:none，点开才 on。 -->
+  <div id="chatband" role="group" aria-label="聊天">
+    <span class="cbmark">聊天</span>
+    <input type="text" id="chatband-in" class="cbin" aria-label="聊天输入"
+           autocomplete="off" spellcheck="false" maxlength="64">
+    <span class="cbhint" id="chatband-hint">Esc 关闭</span>
+  </div>
   <button id="pet-btn" aria-label="角落助手" aria-expanded="false">
     <!-- The portrait is the 立绘 shipped in mdd111/deepseek-dafeiyu-pet
          (MIT, LICENSE-mdd111.txt sits beside the files).  Eleven painted
@@ -6397,7 +6961,7 @@ const PET = {dept: "ai", open: false, busy: false, code: "", log: [],
              side: "right", top: null, peek: false, last: "", error: "",
              tipShown: {}, mood: "idle", bond: 0, treats: 2, turns: 0,
              lastPat: 0, lastFeed: 0, treatAt: 0, actAt: 0, tucked: false,
-             out: false};
+             out: false, nudged: false};
 const PET_KEY = "aoe2mod.pet";
 // Nine steps, not a number the player has to interpret.  The thresholds widen
 // as they climb on purpose: the first four are reachable in one sitting so the
@@ -6405,9 +6969,57 @@ const PET_KEY = "aoe2mod.pet";
 const PET_RANKS = [[0, "初次见面"], [5, "认得你"], [15, "熟络"], [30, "伙伴"],
                    [60, "老搭档"], [120, "心有灵犀"], [240, "形影不离"],
                    [480, "生死之交"], [900, "鲸生共渡"]];
+// 她随口说的话。 三条线分开放，因为它们的用途不一样：
+//   PET_CUTE  - 卖萌，纯气氛；
+//   PET_TIP_PAGE - 当前页怎么用，看页面走（下面 PET_TIP_PAGE 表，键与 VIEWS 一致）；
+//   PET_EMO   - 表情包，和文字一起弹，偶尔只弹图不说话。
+// 混成一个池子的问题在于：玩家在编辑器页想知道「改完要生成」，随机到
+// 一句「嘿嘿」就白弹了。所以按页取 tip，池子里只放不挑场景的话。
+const PET_CUTE = ["嘿嘿，被你发现啦~", "主人今天想改点什么呀？",
+                  "我一直在这儿等你哦。", "摸摸头会掉小鱼干吗？",
+                  "盯着屏幕太久啦，眨眨眼~", "这局赢了要记得回来夸我。",
+                  "点我一下嘛，就一下。", "嘘-我在偷看你的编辑器。",
+                  "累了就歇会儿，我帮你看着。", "今天也是元气满满的一天！",
+                  "别把我关掉嘛……", "要不要我陪你打一局？",
+                  "我刚才数了数，三十四卷资料全背下来了（才怪）。",
+                  "你会一直用我吗？", "唔……又想摸我的头了对不对。"];
+
+// 每一页一句「这页怎么用」。 写死在这里而不是问模型：模型会编出一个不存在的按钮，
+// 而这些句子每一条都对着 index.html 里真的存在的控件。
+const PET_TIP_PAGE = {
+  home: "主页那个框直接说中文，比如「把村民生命改成 200」，它会拆成命令。",
+  mods: "模组页点卡片上的开关就能启停；右上角能切卡片和列表两种样子。",
+  online: "线上工坊搜关键词，结果行点「安装」，装完回模组页启用。",
+  editor: "编辑器改完要点底部的「生成模组」，不然改的只是内存里的表。",
+  appearance: "模型页换单位外观，改完一样要生成模组才进游戏。",
+  card: "命令面板选一张卡、填参数、点执行，常用的都能存成卡。",
+  lang: "脚本语言页：AI 管行为，XS 管数值；改血量射程只有 XS 能做。",
+  intents: "「能做的事」列的是工具真听懂的说法，照着写成功率最高。",
+  tree: "科技树点节点看前置，比翻文档快多了。",
+  lian: "文联页能直接改游戏里的文字，改完记得存。",
+  settings: "设置页能配模型、改默认视图，静心模式也在那儿。",
+  about: "关于页有版本号和资料卷数，出问题先看那儿。",
+  cheat: "升龙拳页的码照抄，全小写带空格；用了秘籍这一局就没成就。",
+};
+
+// 不挑页面的通用提示，防止某页还没写 tip 时只剩卖萌。
+const PET_TIP_ANY = ["双击我是摸头，按住能拖到屏幕别的地方。",
+                      "喂食能攒小鱼干，多问我几次也攒得到。",
+                      "想问什么直接问我，我记得三十四卷资料。",
+                      "设置里有静心模式，开了我就不吵你。"];
+
+// 表情包：art/pet/emo/<名字>.png，128×128 透明底，自己画的，不欠谁版权。
+const PET_EMO = ["happy", "wink", "think", "cry", "sleep", "pout",
+                 "proud", "shy", "wave", "eat", "confused", "cheer"];
+
 const PET_LINES = ["点我一下。", "双击是摸头。", "三十四卷资料都在这儿，问我。",
                    "编辑器里选中什么，我就看得见。", "语言页能直接写脚本。",
                    "拖我到左边也行。", "……"];
+// 这句单独放，不混进闲聊池：它是彩蛋的唯一暗示，混进去就等于没说过。
+// 名字是暗号：蓝帽子下面藏着一辆跑车，点多了就变出来。
+const PET_HINT = "不列颠、拜占庭、凯尔特、中国……嗯~"
+               + "蓝帽子里好像有多少个文明？"
+               + "我最喜欢变出跑车慢慢陪电脑玩耍啦~";
 
 // Same reason as PET: `showView()` runs at boot and calls `petWatch()`, which
 // reads this.  A `let` declared next to `petMeta()` further down would still be
@@ -6433,11 +7045,28 @@ function petGreet() {
   const ctx = petContext();
   const tip = PET_TIPS[ctx.view];
   const cfg = PET_META && PET_META.available;
+  const broken = !!(PET_META && PET_META.broken);
   const line = (PET_PAGES[ctx.view] || "我在右下角，哪一页都能问。") +
     (tip ? " " + tip : "") +
-    (cfg ? "" : " 现在没配模型，问答会直接给资料原文。");
-  petPush("assistant", line);
-  petState(cfg ? "模型已接" : "没配模型", cfg ? "ok" : "");
+    (cfg ? "" : (broken
+      ? " 状态没读到：本机的接口应该还在起，重试一下就知道。"
+      : " 还没接大模型：去「设置 → 模型」把三栏填上，我就能自己组织句子了。"
+        + "现在问我，我给的是资料原文。"));
+  // The greeting is the first thing a new player reads, so the way out of
+  // "unconfigured" belongs in it as a button, not as directions through the
+  // sidebar.  A broken status gets its own press: retrying is one click, and
+  // describing it would be a paragraph about a thing they did not do wrong.
+  const act = cfg ? null
+    : (broken
+       ? {label: "重试", run: () => { PET_META = null; petMeta().then(petGreet); }}
+       : {label: "去填三栏", run: petGoModel});
+  // The greeting has already offered the trip.  Marking it spent keeps the
+  // first offline answer from printing the same chip a second time: one
+  // invitation per session, not one per bubble.
+  if (act) PET.nudged = true;
+  petPush("assistant", line, {act: act});
+  petState(cfg ? "模型已接" : (broken ? "读不到状态" : "没配模型"),
+           cfg ? "ok" : (broken ? "bad" : ""));
 }
 
 const PET_PAGES = {
@@ -6650,6 +7279,11 @@ const AP_SLOTS = [
   ["Building.ResearchCompletedGraphic", "研究完成"],
 ];
 const VIEWS = ["home", "mods", "online", "editor", "appearance", "card", "lang", "intents", "tree", "lian", "settings", "about"];
+// 「升龙拳」不是 Views 的常驻成员：它由彩蛋（HOW DO YOU TURN THIS ON）推进来，
+// 推之前 showView("cheat") 会被打回 home，这就是「隐藏」的全部实现 -- 没有
+// 第二套路由，也没有一个能被 devtools 之外的路径打开的空壳。
+const EGG_KEY = "aoe2mod.egg.cheat";
+let EGG_ON = false;
 // 文联页的状态，和 AP 一样放在 `showView` 之前：`#lian` 深链接在模块顶层就
 // 直接调 showView("lian") 了，那一次调用会走 lianBoot()，而 `const` 声明在下面
 // 还没执行到，实测会报 `Cannot access 'LIAN' before initialization` 并把整个模块
@@ -6775,6 +7409,12 @@ function showView(name) {
   // 文联表是随包发的静态文件（648 KB），一次会话里不变，所以只在第一次打开时
   // 拉一次，之后每次切回来都直接画手上那份。`lianBoot` 会自己判断拉过没有。
   if (name === "lian") lianBoot();
+  // 升龙拳每次打开都重读一次进程状态：它是这一页唯一会变的东西（修改器起没起、
+  // 进没进局），而它在另一个进程里，开机那一次读到的答案过一会儿就不作数了。
+  // 升龙拳页是唯一需要「看着它变」的一页：补满、回血、无敌补了几次，全是
+  // 每秒都在动的数。开着一秒问一次，离开就停，别在别的页面上空转。
+  if (name === "cheat") { cheatStatus(); cheatWatch(true); selfBoot(); }
+  else cheatWatch(false);
   // 开机那一次没读到语言表时（见 loadLang），打开这一页就再问一次：这一页正是
   // 它的用处所在，而重试一次的代价是一个本地请求。 读到了就什么都不做。
   if (name === "lang" && !LANG_META) loadLang(true);
@@ -6805,6 +7445,617 @@ for (const v of VIEWS) {
   const btn = $("#nav-" + v);
   if (btn) btn.onclick = () => showView(v);
 }
+
+// ── 彩蛋：升龙拳栏位 ───────────────────────────────────────────────────────
+// 解锁只做两件事：把 "cheat" 推进 VIEWS，摘掉 nav 上那条 hidden。 之后它
+// 就是一条普通栏位，`showView` 的循环自己会把它点亮 -- 不需要在别处再补一遍
+// `#nav-cheat.on` 之类的镜像，那种镜像正是「切回来就不亮」的来路。
+function eggApply(on) {
+  EGG_ON = !!on;
+  const at = VIEWS.indexOf("cheat");
+  if (EGG_ON && at < 0) VIEWS.push("cheat");
+  if (!EGG_ON && at >= 0) VIEWS.splice(at, 1);
+  const btn = $("#nav-cheat");
+  if (btn) {
+    btn.hidden = !EGG_ON;
+    btn.onclick = EGG_ON ? () => showView("cheat") : null;
+    // The rail scrolls once there are more than a dozen rows and this one is
+    // appended last: without this the row that just appeared sits below the
+    // fold, which reads as "nothing happened".
+    if (EGG_ON && btn.scrollIntoView) btn.scrollIntoView({block: "nearest"});
+  }
+  try {
+    if (EGG_ON) localStorage.setItem(EGG_KEY, "1");
+    else localStorage.removeItem(EGG_KEY);
+  } catch (e) { /* a stripped localStorage must not make the egg throw */ }
+  if (!EGG_ON && VIEW === "cheat") showView("home");
+}
+function eggUnlock() {
+  if (EGG_ON) { toast("升龙拳已经开着了"); return; }
+  eggApply(true);
+  toast("升龙拳已解锁", "ok");
+  showView("cheat");
+}
+function eggBoot() {
+  let on = false;
+  try { on = localStorage.getItem(EGG_KEY) === "1"; } catch (e) { on = false; }
+  if (on) eggApply(true);
+}
+eggBoot();
+
+// 升龙拳页。左边那二十五行秘籍是常量，复制按钮比手抄可靠：每行的 data-code
+// 是从 AoE2DE_s.exe 的秘籍名表里抄出来的原文（小写、带空格），拼错一个字符
+// 游戏就不认。
+//
+// 下半个面板是内存修改器，它现在就跑在这个进程里（aoe2mod/cheat.py）。这里
+// 只负责摆控件和发请求，权限判断不在这一层：多人对局的闸门在 Python 的写函数
+// 上，按钮点得下去也写不进去，回来的是那句拒绝的理由。这样做的理由是页面能
+// 被绕过（HTTP 路由是公开的），而写函数不能。
+function cheatCopy(code) {
+  const done = (ok) => {
+    toast(ok ? ("已复制 " + code + "，进游戏按回车粘上")
+             : ("复制不了，手抄一下：" + code), ok ? "ok" : "bad");
+  };
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(code).then(() => done(true), () => done(false));
+      return;
+    }
+  } catch (e) { /* fall through to the textarea road */ }
+  const ta = document.createElement("textarea");
+  ta.value = code;
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+  document.body.removeChild(ta);
+  done(ok);
+}
+// 面板的行。key 是发给 /api/cheat/do 的动词，num 是那一行要不要一个输入框，
+// unit 是输入框右边那句话（有值 = 输入框 + 那句单位说明），chk 是额外那个勾。
+// 不写成后端返回的清单，是因为「哪二十几行」是产品决定，不是运行时的数据。
+// 勾一下就是一次请求的那些行：没有按钮，onchange 直接发。
+const CHEAT_TOGGLES = {
+  ach: 1, lockres: 1, god: 1, instant_units: 1, instant_build: 1,
+  instant_research: 1,
+};
+const CHEAT_ROWS = [
+  { grp: "资源" },
+  { key: "res0", name: "木材", num: 999999, res: 1, btn: "写入" },
+  { key: "res1", name: "食物", num: 999999, res: 0, btn: "写入" },
+  { key: "res2", name: "黄金", num: 999999, res: 3, btn: "写入" },
+  { key: "res3", name: "石材", num: 999999, res: 2, btn: "写入" },
+  { key: "lockres", name: "资源锁定补满", chk: "锁定" },
+  { grp: "生命与生产" },
+  { key: "restore_health", name: "恢复生命值", btn: "回满" },
+  { key: "regen", name: "单位回血率（点/秒）", num: 50, chk: "我方全体", chkOn: 1, btn: "写入" },
+  { key: "clear_enemy", name: "清空 AI 生命值", num: 1, btn: "清空" },
+  { key: "popzero", name: "当前人口设为 0", btn: "清零" },
+  { key: "popfree", name: "人口上限拉满", btn: "写入" },
+  { grp: "倍率" },
+  { key: "latch_all", bare: true, btns: [["全开", true], ["全关", false]] },
+  { key: "speed", name: "游戏速度", num: 2.0, latch: "gspeed", btn: "写入" },
+  { key: "popcap", name: "最高人口上限", num: 500, latch: "popcap", btn: "写入" },
+  { key: "los", name: "视野半径 → N 格", num: 40, latch: "los", btn: "写入" },
+  { key: "work", name: "采集速度 ×N", num: 5, latch: "work", btn: "写入" },
+  { key: "amp", name: "资源获取倍率 ×N", num: 5, latch: "amp", btn: "写入" },
+  { key: "atkspeed", name: "攻击速度 ×N", num: 3, latch: "atkspeed", btn: "写入" },
+  { key: "attack", name: "攻击力 ×N", num: 3, latch: "attack", btn: "写入" },
+  { key: "maxhp", name: "生命上限 ×N", num: 5, latch: "maxhp", btn: "写入" },
+  { key: "armor", name: "护甲 +N", num: 100, latch: "armor", btn: "写入" },
+  { key: "mspeed", name: "移动速度 → N", num: 9.0, latch: "mspeed", btn: "写入" },
+  { key: "nodes", name: "资源点储量设为", num: 999999, latch: "nodes", btn: "写入" },
+  { grp: "动作" },
+  { key: "restore_all", name: "一键还原全部改动", btn: "还原", warn: true },
+  { grp: "注入" },
+  { key: "god", name: "无敌", chk: "开" },
+  { key: "instant_units", name: "瞬间生产单位", chk: "开" },
+  { key: "instant_build", name: "瞬间建造", chk: "开" },
+  { key: "instant_research", name: "瞬间研究", chk: "开" },
+  { grp: "成就" },
+  { key: "ach", name: "允许成就结算", chk: "放行" },
+  { grp: "属性编辑" },
+  { key: "read_selected", name: "读取选中单位", btn: "读一次" },
+  { key: "apply_selected", name: "把下面八行写到选中单位", btn: "写入", chk: "全部我方" },
+  { name: "最大生命", attr: "maxhp", num: "" },
+  { name: "视野", attr: "los", num: "" },
+  { name: "移动速度", attr: "speed", num: "" },
+  { name: "主攻击", attr: "attack", num: "" },
+  { name: "近战护甲", attr: "melee", num: "" },
+  { name: "穿刺护甲", attr: "pierce", num: "" },
+  { name: "射程", attr: "range", num: "" },
+  { name: "攻击间隔", attr: "reload", num: "" },
+];
+
+const CHEAT_ATTR = {};   // attr 名 -> 输入框，读取后回填，写入时取值
+const CHEAT_BOX = {};    // key -> 勾选框，状态回填用
+const CHEAT_LAT = {};    // latch 名 -> 勾选框（gspeed 的 key 是 speed，两张表）
+const CHEAT_RES = {};    // 资源槽号 -> 输入框，锁定时按槽逐个取值
+
+function cheatLine(label, right) {
+  const row = el("div", "mrow");
+  row.appendChild(el("span", "mname", label));
+  if (right) row.appendChild(right);
+  return row;
+}
+function cheatNum(v) {
+  const n = el("input", "mnum");
+  n.type = "text";
+  n.setAttribute("aria-label", arguments.length > 1 ? arguments[1] : "数值");
+  n.value = v === null || v === undefined ? "" : String(v);
+  return n;
+}
+function cheatBuild() {
+  const host = $("#cheat-panel");
+  if (!host) return;
+  host.textContent = "";
+  for (const spec of CHEAT_ROWS) {
+    if (spec.grp) { host.appendChild(el("div", "cheatgrp", spec.grp)); continue; }
+    const row = el("div", spec.bare ? "mrow bare" : "mrow");
+    if (spec.bare) {
+      // 全开 / 全关没有名字也没有数字：这一行存在的意义就是那颗按钮，
+      // 补三个空槽只会把它推到表格右边、和上面的数字列对不齐。
+      for (const [label, up] of spec.btns) {
+        const b = el("button", "chip", label);
+        b.onclick = () => latchAll(up);
+        row.appendChild(b);
+      }
+      row._spec = spec;
+      host.appendChild(row);
+      continue;
+    }
+    row.appendChild(el("span", "mname", spec.name));
+    let num = null;
+    if (spec.num !== undefined && spec.num !== null) {
+      num = cheatNum(spec.num, spec.name);
+      row.appendChild(num);
+    } else {
+      // 空占位。没有它，后面的勾与按钮会往左挤一格 -- 五十行里有二十来行
+      // 没有数字，整张表就成了锯齿。
+      row.appendChild(el("span", "mslot"));
+    }
+    if (spec.attr) CHEAT_ATTR[spec.attr] = num;
+    if (spec.res !== undefined && num) CHEAT_RES[spec.res] = num;
+    if (spec.chk || spec.latch) {
+      const lab = el("label", "mchk");
+      const box = el("input");
+      box.type = "checkbox";
+      // 默认只有「资源锁定补满」是勾着的。成就、注入四项、以及下面那一排开关
+      // 都默认不碰：它们要么碰游戏的判定函数，要么会把原型改写一遍，
+      // 要用的人自己勾。
+      box.checked = spec.key === "lockres" || !!spec.chkOn;
+      const label = spec.chk || "开";
+      box.setAttribute("aria-label", label);
+      lab.appendChild(box);
+      lab.appendChild(document.createTextNode(label));
+      row.appendChild(lab);
+      row._chk = box;
+      if (spec.key) CHEAT_BOX[spec.key] = box;
+      if (spec.latch) CHEAT_LAT[spec.latch] = box;
+      // 勾选本身就是操作：没有按钮的那些行，勾与取消都要当场发出去。
+      if (spec.latch || CHEAT_TOGGLES[spec.key]) {
+        box.onchange = () => cheatSend(spec, num, row);
+      }
+    }
+    if (!spec.chk && !spec.latch) row.appendChild(el("span", "mslot mslot-chk"));
+    if (spec.btn) {
+      const b = el("button", spec.warn ? "chip tr-warn" : "chip", spec.btn);
+      if (spec.all) b.onclick = () => latchAll(spec.all === "on");
+      else b.onclick = () => cheatSend(spec, num, row, !!spec.latch);
+      row.appendChild(b);
+    }
+    // 属性那八行没有自己的按钮：它们归上面那一次"写入"。旧的 cheatSend 用
+    // spec.attr 分流，那条分支已经没有入口了。
+    row._spec = spec;
+    row._num = num;
+    host.appendChild(row);
+  }
+  const live = el("div", "mrow");
+  live.appendChild(el("span", "mname", "本局读数"));
+  live.appendChild(el("span", "mread"));
+  live.id = "cheat-live";
+  host.appendChild(live);
+}
+
+// 「全开」就是把下面每一行的勾都打上，一行一次请求；串着发而不并发，
+// 否则八个写原型的动作会在同一个原型表上互相覆盖。
+async function latchAll(on) {
+  const host = $("#cheat-panel");
+  if (!host) return;
+  for (const row of Array.from(host.children)) {
+    const spec = row._spec;
+    if (!spec || !spec.latch) continue;
+    if (row._chk) row._chk.checked = on;
+    await cheatSend(spec, row._num, row);
+  }
+}
+
+// 一次点击 = 一个请求。数值行的数字在请求里是 args.v；四个资源各有自己的
+// 输入框，锁定补满把它们一起发；属性那八行攒在一起发 apply_selected。
+function cheatResArgs() {
+  // Only the boxes that hold a number. An empty box means "leave this one
+  // alone" -- the backend skips any slot key that is not in args.
+  const args = {};
+  for (const slot of Object.keys(CHEAT_RES)) {
+    const box = CHEAT_RES[slot];
+    if (!box || box.value.trim() === "") continue;
+    const v = Number(box.value);
+    if (isFinite(v)) args[String(slot)] = v;
+  }
+  return args;
+}
+
+// forceOn：按钮点下去的意思是"照这个数写"，不是"切一下"。latch 行同时有勾选框，
+// 勾选框管的是还原，按钮管的是写入 -- 两个入口各说一件事，不互相猜。
+async function cheatSend(spec, num, row, forceOn) {
+  let args = {};
+  // 四个资源行没有自己的动词：每行都是 resources 的一次单槽写入。
+  const verb = spec.latch ? "latch"
+    : (spec.res !== undefined ? "resources" : spec.key);
+  if (verb === "apply_selected") {
+    // 那八行不各自带按钮：它们是一个单位的一组数，攒在一起发一次。没填的
+    // 键不出现，后端就只改出现的那几项。
+    // scope 来自这一行自带的那个勾（「全部我方」）。早先这里读的是
+    // #cheat-scope，而那个元素从来没存在过，所以「写到全部我方」一直没入口。
+    args = { scope: row._chk && row._chk.checked ? "all" : "" };
+    for (const k of Object.keys(CHEAT_ATTR)) {
+      const box = CHEAT_ATTR[k];
+      if (box && box.value.trim() !== "") args[k] = Number(box.value);
+    }
+    if (!Object.keys(args).some((k) => k !== "scope")) {
+      toast("先点「读一次」，或直接填数字", "bad");
+      return;
+    }
+  } else if (spec.res !== undefined) {
+    const v = Number(num && num.value);
+    if (!isFinite(v)) { toast("那个数不像数字", "bad"); return; }
+    args = { [String(spec.res)]: v };
+  } else if (verb === "lockres") {
+    args = cheatResArgs();
+    if (!Object.keys(args).length) {
+      toast("先在上面四行填上要锁的数字", "bad");
+      return;
+    }
+    if (row._chk && !row._chk.checked) args = {};
+  } else if (verb === "latch") {
+    // 开关行：勾上 = 写入并记住原值，取消 = 逐字节写回。v 只在开的时候有意义。
+    const on = forceOn || !!(row._chk && row._chk.checked);
+    if (forceOn && row._chk) row._chk.checked = true;
+    let v = 0;
+    if (num && num.value.trim() !== "") {
+      v = Number(num.value);
+      if (!isFinite(v)) { toast("那个数不像数字", "bad"); return; }
+    }
+    if (on && !v) { toast("先在左边填个数", "bad"); return; }
+    args = { k: spec.latch, on: on, v: v };
+  } else if (verb === "regen") {
+    args = { v: Number(num && num.value) || 0,
+             all: !!(row._chk && row._chk.checked) };
+  } else if (verb === "ach" || verb === "god" || verb === "instant_units"
+             || verb === "instant_build" || verb === "instant_research") {
+    args = { on: !!(row._chk && row._chk.checked) };
+  } else if (num) {
+    const v = Number(num.value);
+    if (!isFinite(v)) { toast("那个数不像数字", "bad"); return; }
+    args = { v: v };
+  }
+  try {
+    const j = await api("/api/cheat/do", { do: verb, args: args });
+    cheatPaint(j.status || {});
+    if (verb === "read_selected") cheatFill(j.result);
+    else if (verb === "ach") {
+      const r = j.result || {};
+      toast(r.on ? "已放行：" + (r.note || "") : (r.note || "没能定位成就判定"), r.on ? "ok" : "bad");
+    } else if (verb === "god") {
+      const r = j.result || {};
+      if (r.error) toast(r.error, "bad");
+      else if (!r.on) toast("无敌已关", "ok");
+      else if (!r.watched) toast("没找到我方单位：先进一局，或等这局读出来", "bad");
+      else toast("无敌开了：" + r.watched + " 个单位", "ok");
+    } else if (verb === "instant_units" || verb === "instant_build"
+               || verb === "instant_research") {
+      const r = j.result || {};
+      // 关掉时后端回的是 on:false，勾着时回挂载情况。两句话分开说，
+      // 免得「关了」被念成「没挂上」。
+      if (r.error) toast(r.error, "bad");
+      else if (!r.on) toast("已关掉，vtable 已还原", "ok");
+      else if (r.broken) toast("游戏版本对不上，这三项挂不上", "bad");
+      else toast("已挂上（" + r.attached + " 个对象）", "ok");
+    } else if (verb === "latch") {
+      const r = j.result || {};
+      const got = r.n && typeof r.n === "object" ? r.n : null;
+      if (got && "mult" in got) {
+        toast(got.on ? ("资源获取倍率 ×" + got.mult + "，产出按倍率补差")
+                     : "资源获取倍率已关", "ok");
+      } else {
+        toast(r.on ? ("已写入 " + r.k + "，下次取消就还原")
+                   : ("已还原 " + r.k), "ok");
+      }
+    } else if (verb === "regen") {
+      const r = j.result || {};
+      if (!r.rate) toast("回血率已归零", "ok");
+      else if (!r.protos) {
+        toast("先在游戏里选中自己的单位，或者勾上「我方全体」", "warn");
+      } else {
+        const cap = Math.min(r.rate, 1500);
+        const extra = r.rate > 1500 ? "，超出的 " + Math.round(r.rate - 1500) + " 点由后台补" : "";
+        toast("回血率 " + cap + " 点/秒 写进了 " + r.protos + " 个单位" + extra, "ok");
+      }
+
+    } else if (j.result && typeof j.result === "object" && "housing" in j.result) {
+      toast("已清零：" + j.result.used + " 人口归零，住房上限仍是 " + j.result.housing, "ok");
+    } else if (j.result && typeof j.result === "object" && "healed" in j.result) {
+      toast("回满 " + j.result.healed + " 个，已满 " + j.result.already_full + " 个", "ok");
+    } else if (typeof j.result === "number" && verb === "clear_enemy") {
+      toast("清空 " + j.result + " 个敌方单位与建筑", "ok");
+    } else {
+      toast("写入完成", "ok");
+    }
+  } catch (e) {
+    toast((e && e.message) || "写入失败", "bad");
+    cheatStatus();
+  }
+}
+function cheatFill(r) {
+  if (!r || !r.values) { toast("没读到选中单位", "bad"); return; }
+  for (const k of Object.keys(CHEAT_ATTR)) {
+    const box = CHEAT_ATTR[k];
+    const v = r.values[k];
+    if (box && v !== null && v !== undefined) box.value = String(v);
+  }
+  toast("读到 " + r.protos + " 个原型（" + r.objects + " 个单位）", "ok");
+}
+
+// 勾选态跟着后端走。刷新页面、换个标签页、或者上次是命令行开的，勾选框都
+// 得亮出真实状态 -- 否则「开着」会被看成「没开」，人就会再点一次把它关掉。
+function cheatSync(j) {
+  if (!j || !j.ok) return;
+  const set = (b, on) => { if (b) b.checked = !!on; };
+  for (const k of Object.keys(CHEAT_BOX)) {
+    const spec = { lockres: j.lock_res && Object.keys(j.lock_res).length > 0,
+                   ach: j.ach && j.ach.on, god: j.god && j.god.on }[k];
+    if (spec !== undefined) set(CHEAT_BOX[k], spec);
+  }
+  const f = (j.inject && j.inject.flags) || 0;
+  set(CHEAT_BOX.instant_units, f & 2);
+  set(CHEAT_BOX.instant_build, f & 4);
+  set(CHEAT_BOX.instant_research, f & 8);
+  const lat = j.latch || {};
+  for (const name of Object.keys(CHEAT_LAT)) set(CHEAT_LAT[name], name in lat);
+}
+
+function cheatPaint(j) {
+  cheatSync(j);
+  const box = $("#cheat-state");
+  if (box) {
+    // 三句话，不能说混：连不上 / 连上了但不能写 / 可以写。
+    const why = (j && j.why) || "";
+    if (!j || !j.pid) {
+      // 「没连上」有两种：没开游戏，和开了但连不上。后者那句 why 必须显示
+      // 出来，否则同一句提示会让人一直点同一个按钮。
+      box.textContent = (why && why !== "还没连上游戏")
+        ? why : "还没连上游戏。进单人局后点「连上游戏」。";
+    }
+    else if (!j.ok) box.textContent = "已连上 PID " + j.pid + "，但这一局不能改：" + why;
+    else box.textContent = "已连上 PID " + j.pid + "，" + (j.in_match
+      ? "单人局，" + (j.time ? Math.floor(j.time / 1000) + " 秒" : "刚开局")
+      : "还没进局");
+  }
+  const live = $("#cheat-live .mread");
+  if (live) {
+    const res = (j && j.res) || null;
+    let txt = res
+      ? ("木 " + res["1"] + "   食 " + res["0"] + "   金 " + res["3"]
+         + "   石 " + res["2"] + "   人口 " + j.pop[0] + "/" + j.pop[1])
+      : "没进局";
+    // 注入那一组是挂在对象上的，勾了但没挂上必须让人看见，否则会以为
+    // 自己开了无敌。attached 是当前挂着的对象数。
+    const inj = (j && j.inject) || null;
+    if (inj && inj.flags) txt += "   钩子 " + inj.attached + " 个" + (inj.broken ? "（失效）" : "");
+    // 真无敌不走 hook 了：它每 12 毫秒把血写回上限，pinned 是补过的次数。
+    // 只显示"开着"不够 -- 得让人看见它真的动过，否则还是分不清"没用"和"没挨打"。
+    const gd = (j && j.god) || null;
+    if (gd && gd.on) txt += "   无敌补血 " + (gd.pinned || 0) + " 次";
+    // 锁定补满也要有计数器。没有它，「勾着」和「真的在补」看着一模一样，
+    // 而这一行正是用户说「只写了一次」的那一处。
+    const lk = (j && j.lock_res) || null;
+    if (lk && Object.keys(lk).length) txt += "   补满 " + (j.lock_writes || 0) + " 次";
+    live.textContent = txt;
+  }
+}
+// 这个路由的 ok 不是「请求成功了没有」，是「这一局能不能改」。api() 看到 ok:false
+// 会 throw，那是给写操作准备的；状态查询要自己取，否则没连上游戏时会显示成
+// 「读不到状态」而不是「还没连上」。
+async function cheatStatus() {
+  try {
+    const r = await fetch("/api/cheat/status", { cache: "no-store" });
+    cheatPaint(await r.json());
+  } catch (e) {
+    cheatPaint({ why: "读不到状态：" + ((e && e.message) || e) });
+  }
+}
+// var，不是 let：eggBoot() 在脚本更早的位置就会调用 showView("cheat")，
+// 而它的 else 分支会走到这里。let 在那个时刻还在 TDZ 里，会抛 ReferenceError
+// 并把整段脚本打断 -- 一个定时器变量不值得让页面白屏。
+var CHEAT_TIMER = 0;
+function cheatWatch(on) {
+  if (CHEAT_TIMER) { clearInterval(CHEAT_TIMER); CHEAT_TIMER = 0; }
+  if (!on) return;
+  CHEAT_TIMER = setInterval(() => { if (!document.hidden) cheatStatus(); }, 1000);
+}
+function cheatWire() {
+  const list = $("#cheat-list");
+  if (list) {
+    list.onclick = (ev) => {
+      const b = ev.target && ev.target.closest ? ev.target.closest("[data-code]") : null;
+      if (b) cheatCopy(b.getAttribute("data-code"));
+    };
+  }
+  cheatBuild();
+  const go = (id, doWhat) => {
+    const n = $(id);
+    if (n) n.onclick = async () => {
+      try { cheatPaint((await api("/api/cheat/do", { do: doWhat })).status || {}); }
+      catch (e) {
+        // 「连不上」也要落到状态行上：只弹一条会消失的提示，页面会继续显示
+        // 上一次的「单人局，可以改」，而那正是最不能留着的一句话。
+        toast((e && e.message) || "没成功", "bad");
+        cheatStatus();
+      }
+    };
+  };
+  go("#cheat-attach", "attach");
+  go("#cheat-detach", "detach");
+  const rf = $("#cheat-refresh");
+  if (rf) rf.onclick = cheatStatus;
+}
+// ---- 自检 ---------------------------------------------------------------
+// 一条判据一行：左边结论、中间人话、右边只有真能修的那几项带按钮。
+// 修完把整份结果换掉（服务端已经重跑过一遍），所以画面上永远只有
+// 「现在的样子」，不会出现「刚才那条红的还在不在」。
+const SELF_LABEL = { ok: "过", warn: "可疑", bad: "不过", na: "略过" };
+// 上一次的结果留着，是给「全部修复」用的：它要修的正是这一屏上带按钮的
+// 那几项，而不是后端认识的所有项。
+var SELF_LAST = null;
+function selfPaint(j) {
+  SELF_LAST = j;
+  const host = $("#selflist");
+  const sum = $("#selfsum");
+  const fix = $("#selffix");
+  if (!host || !sum || !fix) return;
+  host.innerHTML = "";
+  const items = (j && j.items) || [];
+  for (const it of items) {
+    const row = el("div", "srow " + (it.state || "na"));
+    row.appendChild(el("span", "sbad", SELF_LABEL[it.state] || it.state));
+    row.appendChild(el("span", "snm", it.name));
+    row.appendChild(el("span", "sdt", it.detail));
+    if (it.fix) {
+      const b = el("button", "chip", it.fix);
+      b.onclick = () => selfRepair([it.key]);
+      row.appendChild(b);
+    }
+    host.appendChild(row);
+  }
+  const c = (j && j.counts) || {};
+  const n = (j && j.fixable) || 0;
+  if (!items.length) {
+    sum.textContent = "点「自检」把每一层都验一遍";
+  } else {
+    sum.textContent = "过 " + (c.ok || 0) + " · 可疑 " + (c.warn || 0)
+      + " · 不过 " + (c.bad || 0) + " · 略过 " + (c.na || 0)
+      + (n ? "  有 " + n + " 项能自己修" : "  没有能自己修的");
+  }
+  fix.disabled = !n;
+  fix.textContent = n ? ("全部修复 " + n) : "修复";
+}
+async function selfRun() {
+  const b = $("#selfrun");
+  if (b) { b.disabled = true; b.textContent = "验中…"; }
+  try { selfPaint(await api("/api/selfcheck")); }
+  catch (e) { toast((e && e.message) || "自检没跑成", "bad"); }
+  finally { if (b) { b.disabled = false; b.textContent = "自检"; } }
+}
+async function selfRepair(keys) {
+  const b = $("#selffix");
+  if (b) { b.disabled = true; b.textContent = "修中…"; }
+  try {
+    const pick = keys || ((SELF_LAST && SELF_LAST.items) || [])
+      .filter((it) => it.fix).map((it) => it.key);
+    const j = await api("/api/selfcheck/repair", { keys: pick });
+    const done = (j.fixed || []).map((d) => d.what).join("；");
+    const skip = (j.skipped || []).map((d) => d.why).join("；");
+    selfPaint(j);
+    toast(done || skip || "没有可修的", done ? "ok" : "bad");
+  } catch (e) {
+    toast((e && e.message) || "没修成", "bad");
+    if (b) { b.disabled = false; }
+  }
+}
+// 打开这一页就自己验一次：没人会先点「自检」再决定要不要信这个工具。
+// 只跑第一次，之后靠「自检」按钮手动刷新。
+let SELF_DONE = false;
+function selfBoot() {
+  if (SELF_DONE) return;
+  SELF_DONE = true;
+  selfRun();
+}
+
+function selfWire() {
+  const r = $("#selfrun");
+  if (r) r.onclick = selfRun;
+  const f = $("#selffix");
+  if (f) f.onclick = () => selfRepair(null);
+}
+selfWire();
+cheatWire();
+
+// ── 彩蛋本身 ───────────────────────────────────────────────────────────────
+// 六秒内连点十八下角标，弹出一条聊天带。输入 HOW DO YOU TURN THIS ON 回车.
+// 这台机器上的 AoE2 就是这么解锁眼镜蛇跑车的，输入带也照它画。
+const EGG_CODE = "HOW DO YOU TURN THIS ON";
+let EGG_TAPS = [];
+function eggChatOpen() {
+  const band = $("#chatband");
+  if (!band) return;
+  band.classList.add("on");
+  const inp = $("#chatband-in");
+  if (inp) { inp.value = ""; inp.focus(); }
+  // A long time rather than 0: ms === 0 means "ambient", and ambient is the
+  // kind the idle loop is free to replace, so the car would be swapped out for
+  // a wave within seconds.  A guest clip owns the screen until it is stopped.
+  petPose("hold", 600000);
+}
+function eggChatClose() {
+  const band = $("#chatband");
+  if (band) band.classList.remove("on");
+  if (PET_POSE_T) { clearTimeout(PET_POSE_T); PET_POSE_T = 0; }
+  // petWalkStop is what takes the <video> off screen; petFace alone would set
+  // the still underneath a clip that is still the visible layer.
+  petWalkStop();
+  petFace(PET.mood);
+}
+function eggChatSubmit() {
+  const inp = $("#chatband-in");
+  const raw = inp ? inp.value : "";
+  const code = raw.trim().toUpperCase().replace(/\s+/g, " ");
+  eggChatClose();
+  if (!code) return;
+  if (code === EGG_CODE) { eggUnlock(); return; }
+  // 其他秘籍也认：它们本来就是游戏里的东西，念对了就当彩蛋的余兴。
+  const row = document.querySelector("[data-code=\"" + code + "\"]");
+  if (row) { toast("这局里按回车，粘上 " + code, "ok"); return; }
+  toast("她说：上上下下左右左右BABA");
+}
+function eggTap() {
+  const now = performance.now();
+  // Eighteen taps is a deliberate act, not a double-click that missed.  The
+  // window has to grow with the count or the only people who could reach it
+  // are the ones with a macro: 6 s at a normal 4-5 clicks a second is about
+  // as fast as a hand goes without giving up.
+  EGG_TAPS = EGG_TAPS.filter((t) => now - t < 6000);
+  EGG_TAPS.push(now);
+  if (EGG_TAPS.length < 18) return false;
+  EGG_TAPS = [];
+  // 已经解锁过就直接开聊天带（她记得你会念），否则也要弹，念对了才推栏位。
+  eggChatOpen();
+  return true;
+}
+(function eggChatWire() {
+  const inp = $("#chatband-in");
+  if (inp) {
+    inp.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") { ev.preventDefault(); eggChatSubmit(); }
+      else if (ev.key === "Escape") { ev.preventDefault(); eggChatClose(); }
+    });
+  }
+  const band = $("#chatband");
+  if (band) {
+    band.addEventListener("click", (ev) => {
+      if (ev.target === band) { const i = $("#chatband-in"); if (i) i.focus(); }
+    });
+  }
+})();
 
 // ---- 科技树 -------------------------------------------------------------
 // The geometry is not invented here: `/api/techtree` returns the engine rows
@@ -7512,6 +8763,9 @@ function noticeDue(now) {
 // Copy the statements out of the 关于 section.  The button paragraph is skipped
 // because it is not a statement: it is the way back to this window.
 const NOTICE_AUTHOR = "RemonBo";
+// The one address the notice points at.  Kept here rather than inside the
+// click handler so the 关于 page and the notice cannot drift apart.
+const TUTORIAL_URL = "https://www.bilibili.com/opus/1275265241515556867";
 
 function fillNotice() {
   const list = $("#notice-list");
@@ -7560,6 +8814,9 @@ function hideNotice(remember) {
   const n = $("#notice");
   if (n) n.classList.remove("open");
   if (remember) noticeStoreSet(Date.now());
+  // 那一扇窗关掉之后才轮到新版本这一扇：两扇同时开是两层遮罩，玩家会以为
+  // 自己点错了。 排队的那一份在 updatenewMaybe 里，这里是唯一的出口。
+  if (typeof updatenewMaybe === "function") updatenewMaybe();
 }
 
 // People get the notice; an automated browser does not.  `navigator.webdriver`
@@ -7585,6 +8842,9 @@ if ($("#notice-ok")) $("#notice-ok").onclick = () => {
   hideNotice(!!(week && week.checked));
 };
 if ($("#notice-x")) $("#notice-x").onclick = () => hideNotice(false);
+// Opening goes through the server (aboutOpen) for the same reason the 关于 page
+// does: a real navigation inside the WebView would replace the workshop.
+if ($("#notice-tut")) $("#notice-tut").onclick = () => aboutOpen(TUTORIAL_URL);
 if ($("#notice")) $("#notice").onclick = (ev) => {
   if (ev && ev.target === ev.currentTarget) hideNotice(false);
 };
@@ -7596,6 +8856,118 @@ if (typeof document !== "undefined" && document.addEventListener) {
     if (n && n.classList && n.classList.contains("open")) hideNotice(false);
   });
 }
+// ---- 新版本窗口 -----------------------------------------------------------
+// Asked 2026-11-29: 「开启工具后自动检测到新版本时,是否会弹窗提示新版本更新,
+// 以及新版本的更新内容」.  The 首页 banner and the 关于 page already said it, but
+// the banner is one line on one screen and the tool opens wherever the player
+// left it.  A release that changes how a mod is built is worth interrupting for,
+// and the only moment the player is guaranteed to be looking is startup.
+//
+// ONE VERSION, ONE WINDOW: the key holds the remote version that has already
+// been announced, so 「以后再说」 means 「不打断我这一版」 and not 「以后再也别告诉我」.
+// The banner stays up regardless -- it is the quiet reminder, this is the loud one.
+const UPDATE_SEEN = "aoe2mod.updatenew.seen";
+
+function updateSeenGet() {
+  try {
+    if (typeof localStorage === "undefined" || !localStorage.getItem) return "";
+    return String(localStorage.getItem(UPDATE_SEEN) || "");
+  } catch (e) { return ""; }
+}
+
+function updateSeenSet(v) {
+  try {
+    if (typeof localStorage === "undefined" || !localStorage.setItem) return false;
+    localStorage.setItem(UPDATE_SEEN, String(v));
+    return true;
+  } catch (e) { return false; }
+}
+
+// 等着的这一份。 它不是全局状态，只是「还没有给玩家看的那一个答案」：
+// 防伪声明开着的时候先放在这里，等那扇窗关掉再弹（hideNotice 的末尾会来取）。
+let UPDATE_PENDING = null;
+
+function updatenewAsk(got) {
+  UPDATE_PENDING = null;
+  if (!got || got.ok !== true || !got.reachable || !got.behind) return false;
+  const remote = String(got.remote || "");
+  if (!remote) return false;
+  // 同一版只打断一次。缓存里的旧答案也会走到这里，这正是它该做的事：
+  // 玩家关过一次，六小时内的第二次启动不该再挡一遍。
+  if (updateSeenGet() === remote) return false;
+  UPDATE_PENDING = got;
+  return updatenewMaybe();
+}
+
+// 两扇窗叠在一起是两层遮罩，玩家会以为自己点错了。先让防伪声明说完。
+function updatenewMaybe() {
+  if (!UPDATE_PENDING) return false;
+  const n = $("#notice");
+  if (n && n.classList && n.classList.contains("open")) return false;
+  if (!noticeForPeople()) return false;
+  return updatenewShow(UPDATE_PENDING);
+}
+
+function updatenewShow(got) {
+  const box = $("#updatenew");
+  if (!box) return false;
+  const remote = got.remote || "?";
+  const mine = got.current || ((typeof META !== "undefined" && META && META.app_version) || "?");
+  const title = $("#updatenew-title");
+  if (title) title.textContent = T("update.new_title", {version: remote});
+  const now = $("#updatenew-now");
+  if (now) now.textContent = T("update.new_now", {mine: mine, version: remote});
+  // 列的是新版自己写的改动。 远端没写就退回这一版自己的清单，两样都没有就说
+  // 明「只有号码变了」-- 空白的一列比一句实话更难读。
+  const items = (got.changes && got.changes.length) ? got.changes
+    : ((got.mine && got.mine.length) ? got.mine : []);
+  const head = $("#updatenew-what");
+  const list = $("#updatenew-list");
+  if (list) {
+    list.innerHTML = "";
+    for (const t of items) list.appendChild(el("li", null, String(t)));
+    if (!items.length) list.appendChild(el("li", null, T("update.new_none")));
+  }
+  if (head) head.hidden = !items.length;
+  // 能不能装由服务端说（drawInstall 刚算过）。从源码目录跑的那一份没有可以替换的
+  // app/，按钮就只剩「去看看」，而不是按下去得到一句解释。
+  const go = $("#updatenew-go");
+  if (go) go.textContent = INSTALL_CAN ? T("update.app_install") : T("update.app_look");
+  box.classList.add("open");
+  if (go && go.focus) go.focus();
+  return true;
+}
+
+// Every exit remembers THIS version, including × and Esc.  Not remembering on ×
+// would pop the same window at every launch until the player installed it, and
+// the banner on 首页 is already the nagging-free reminder that it is still there.
+function updatenewHide() {
+  const box = $("#updatenew");
+  if (box) box.classList.remove("open");
+  const got = UPDATE_PENDING;
+  UPDATE_PENDING = null;
+  if (got && got.remote) updateSeenSet(String(got.remote));
+}
+
+if ($("#updatenew-x")) $("#updatenew-x").onclick = () => updatenewHide();
+if ($("#updatenew-later")) $("#updatenew-later").onclick = () => updatenewHide();
+if ($("#updatenew-go")) $("#updatenew-go").onclick = () => {
+  const can = INSTALL_CAN;
+  updatenewHide();
+  showView("about");
+  if (can) installUpdate();
+};
+if ($("#updatenew")) $("#updatenew").onclick = (ev) => {
+  if (ev && ev.target === ev.currentTarget) updatenewHide();
+};
+if (typeof document !== "undefined" && document.addEventListener) {
+  document.addEventListener("keydown", (ev) => {
+    if (!ev || ev.key !== "Escape") return;
+    const box = $("#updatenew");
+    if (box && box.classList && box.classList.contains("open")) updatenewHide();
+  });
+}
+
 if (typeof document !== "undefined" && document.addEventListener) {
   document.addEventListener("keydown", (ev) => {
     if (!ev || ev.key !== "Escape") return;
@@ -8497,6 +9869,9 @@ async function versionCheck(force) {
   // 首页顶部那道条也要知道这件事：玩家不是先点开 关于 才想知道有新版的
   // （m25536「每次打开检测到新版本时提示」）。 这里只登记，显示由 paintBanner 定。
   bannerAskApp(got);
+  // 横幅只有首页看得到，而玩家开机第一眼很可能不在首页。 有一个更新窗口顶着，
+  // 这件事就漏不掉了（m17250）。 它排在 notice 之后，见 updatenewMaybe。
+  updatenewAsk(got);
   // 远端那一段先收起来：上一次按出来的「新版改了什么」不能留在这一次没有新版的
   // 答案下面，否则屏幕会同时说「已经是最新的」和「新版改了这些」。
   drawChanges($("#about-remote"), [], $("#about-remote-head"), "新版本改了什么");
@@ -8564,8 +9939,22 @@ async function rebuildAll(rows) {
   const done = [];
   const failed = [];
   let warned = null;
-  for (const r of rows) {
+  // One bar for the whole batch: each mod owns an equal slice, and inside a
+  // slice the per-mod build job draws its own percent.  Nineteen mods used to
+  // show only "(7/19)" with nothing saying whether that mod was half done or
+  // hung -- the thing this bar exists to answer.
+  $("#bannerbar").innerHTML = "";
+  const bar = jobBar($("#bannerbar"), "重建中");
+  let stopBar = null;
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
     btn.textContent = "重建中… (" + (done.length + failed.length + 1) + "/" + rows.length + ")";
+    if (stopBar) stopBar();
+    stopBar = watchJob("build", bar, {
+      lo: (i * 100) / rows.length,
+      hi: ((i + 1) * 100) / rows.length,
+      head: "第 " + (i + 1) + "/" + rows.length + " 个",
+    });
     try {
       const got = await api("/api/rebuild", {title: r.name});
       // A rebuild reinstalls, so it has the same hazard as install: the game
@@ -8581,6 +9970,8 @@ async function rebuildAll(rows) {
   }
   btn.disabled = false;
   btn.textContent = "重建并重装";
+  if (stopBar) stopBar();
+  setTimeout(function () { bar.remove(); }, 1000);
   if (done.length) toast("已重建 " + done.length + " 个，重开游戏才会生效", "ok");
   if (warned) toast(warned, "warn");
   if (failed.length) toast(failed.join("；"), "bad");
@@ -8741,6 +10132,11 @@ function upgradeRow(r) {
   row.appendChild(left);
 
   const can = r.verdict === "mergeable" || r.verdict === "conflicts";
+  // Where this row's progress bar lands.  A mod with 5,387 field changes takes
+  // a minute to rewrite, and the button used to say 「更新中…」 with nothing
+  // moving for all of it -- the shape that reads as a hang.
+  const barHost = el("div", "rowbar");
+  left.appendChild(barHost);
   if (can) {
     const b = el("button", "chip", "更新");
     b.onclick = async (ev) => {
@@ -8752,6 +10148,9 @@ function upgradeRow(r) {
       // how many were settled this way, so the choice is stated, not hidden.
       btn.disabled = true;
       btn.textContent = "更新中…（要重写数据文件）";
+      barHost.innerHTML = "";
+      const bar = jobBar(barHost, "更新中");
+      const stopBar = watchJob("upgrade-apply", bar);
       try {
         const got = await api("/api/upgrade-apply", {
           name: r.name, official_wins: true, install: true,
@@ -8833,10 +10232,15 @@ function upgradeRow(r) {
         // out of date: the pick either moved to the rebuilt folder or it points
         // somewhere else and this mod is still unread.  One re-read per press.
         await refreshGameWill();
+        stopBar();
+        setTimeout(function () { bar.remove(); }, 1000);
       } catch (e) {
         btn.disabled = false;
         btn.textContent = "更新";
         toast("没更新成：" + e.message, "bad");
+        stopBar();
+        bar.label.textContent = "失败";
+        bar.fill.classList.add("bad");
       }
     };
     row.appendChild(b);
@@ -8871,9 +10275,22 @@ async function adaptAll() {
   const keptPick = [];
   const notPicked = [];
   let warned = null;
-  for (const r of rows) {
+  // Same one-bar-for-the-batch rule as `rebuildAll`.  The key here is
+  // "upgrade-apply", not "upgrade": the check owns the latter, and sharing a
+  // slot would let a check that finishes mid-batch hand this bar its percent.
+  $("#repairbar").innerHTML = "";
+  const bar = jobBar($("#repairbar"), "更新中");
+  let stopBar = null;
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
     btn.textContent = "更新中… (" + (done.length + failed.length + 1)
                     + "/" + rows.length + ")";
+    if (stopBar) stopBar();
+    stopBar = watchJob("upgrade-apply", bar, {
+      lo: (i * 100) / rows.length,
+      hi: ((i + 1) * 100) / rows.length,
+      head: "第 " + (i + 1) + "/" + rows.length + " 个",
+    });
     try {
       const got = await api("/api/upgrade-apply", {
         name: r.name, official_wins: true, install: true,
@@ -8898,6 +10315,8 @@ async function adaptAll() {
   }
   btn.disabled = false;
   btn.textContent = "全部更新";
+  if (stopBar) stopBar();
+  setTimeout(function () { bar.remove(); }, 1000);
   // One toast, not four.  `toast()` writes one element, so a chain of four
   // messages shows only the last -- and the last would be the failure list,
   // which is the one sentence the player must not miss.  The detail goes into
@@ -9774,7 +11193,7 @@ function renderMods(mods) {
   for (let at = 0; at < mods.length; at++) {
     const m = mods[at];
     const row = el("div", "mod");
-    const nm = el("div", "nm" + (String(m.name || "").startsWith("dsh ") ? " own" : ""),
+    const nm = el("div", "nm" + (String(m.name || "").startsWith(APP_NAME + " ") ? " own" : ""),
                   m.title || m.name);
     nm.title = m.name + (m.priority != null ? "  · 顺序 " + m.priority : "");
     if (MODSVIEW === "card") {
@@ -9896,6 +11315,22 @@ const PICK = {kind: "unit", query: "", offset: 0, total: 0, busy: false};
 const PICK_STEP = 60;
 // Picks are sent back with the sentence so a clicked picture keeps its id.
 const PINS = [];
+// 本工具自己的名字。与 appversion.AUTHOR 是同一个字符串，改一处就要两处一起改：
+// 它是自动标题的前缀，也是模组列表里"这个包是本工具造的"的判定依据。
+const APP_NAME = "AoE2 DE Mod Workshop";
+// 模组名在引擎里按 UTF-8 字节算（emitter.TITLE_MAX_BYTES = 100）。按字符截会
+// 给出一个框里 110 字、装进游戏只剩 100 字节的名字 -- 玩家看到的和模组列表里
+// 的不是同一个串。所以直接按字节截，且不劈开半个汉字。
+const TITLE_MAX_BYTES = 100;
+function fitTitleBytes(text) {
+  const enc = new TextEncoder();
+  let out = "";
+  for (const ch of String(text || "")) {
+    if (enc.encode(out + ch).length > TITLE_MAX_BYTES) break;
+    out += ch;
+  }
+  return out.trim();
+}
 // The last title this page wrote into the box.  Kept so the build can tell "the
 // player typed this" from "we wrote this and nobody touched it" -- only the
 // second may be trimmed to the engine's 100-byte limit.
@@ -11164,7 +12599,12 @@ function jobBar(host, text) {
   wrap.appendChild(track);
   wrap.appendChild(label);
   host.appendChild(wrap);
-  return { fill: fill, label: label, text: text || "" };
+  // `remove` matters for a job that is not the last thing the page will do:
+  // a build finishes, the page draws its result note, and a bar frozen at
+  // 100 % above that note reads as "still working".  Callers that keep the bar
+  // (the field index, which owns its host) simply never call it.
+  return { fill: fill, label: label, text: text || "",
+           remove: function () { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); } };
 }
 
 // A bar has to know WHICH run of the job it is reporting, not merely what the
@@ -11175,7 +12615,12 @@ function jobBar(host, text) {
 // on the mod-upgrade check: 100 % for eleven minutes while the disk was busy.
 // `seq` (bumped by every jobs.begin) makes "newer than what was there before I
 // asked" an answerable question, so a stale answer is dropped instead of drawn.
-function watchJob(key, bar) {
+// `span` turns the bar into one slice of a batch: `.lo`/`.hi` are the overall
+// fractions this job owns, so a loop of nineteen mods draws one bar that walks
+// from 0 to 100 instead of nineteen bars that each jump to 100 and vanish.
+// It also carries the `.head` sentence ("第 3/19 个") that makes the number
+// answer *which* mod, which is the question a batch raises.
+function watchJob(key, bar, span) {
   let stopped = false;
   let want = null;                 // the run this bar is waiting for; null = unknown
   const tick = async () => {
@@ -11198,8 +12643,10 @@ function watchJob(key, bar) {
       ours = seq >= want;
       if (ours) {
         const pct = Math.max(0, Math.min(100, j.percent));
-        bar.fill.style.width = pct + "%";
-        bar.label.textContent = (j.label ? j.label + " " : "") + pct + "%";
+        const shown = span ? Math.round(span.lo + (span.hi - span.lo) * pct) : pct;
+        bar.fill.style.width = shown + "%";
+        bar.label.textContent = ((span && span.head) ? span.head + " · " : "")
+          + (j.label ? j.label + " " : "") + pct + "%";
       }
     }
     // Keep asking while our run has not started yet, or while it is running.
@@ -12679,36 +14126,306 @@ const ED_TEXT_FIELDS = {
   ],
 };
 
+// 4000 is the server's sanity bound (server.py TEXT_LIMIT), not a format rule.
+// It is high because these columns hold PARAGRAPHS: a shipped 帮助条 runs to
+// several hundred characters and the text may carry line breaks, which land in
+// the table as the two characters the game itself uses for a break.
+const ED_TEXT_LIMIT = 4000;
+
+// Shown in the panel exactly as the table stores it.  The game writes a line
+// break as backslash + n inside one row, so the raw text has that pair where
+// the player sees a newline; drawing it on one run-on line is what made a long
+// description unreadable BEFORE anyone tried to edit it.
+function edShowText(s) {
+  return String(s || "").replace(/\\n/g, "\n");
+}
+
+// ---- 「改文字」：预填 + 标记清单 + 预览 ----------------------------------
+//
+// 三件玩家提过的事，做在一起：
+//   ① 框里预填原来那句。空白框等于让玩家照着游戏里印的 188 字自己背一遍，
+//      而他要做的往往只是改中间一句。
+//   ② 尖括号得有一张清单。"<b>" 在游戏自带的 zh 表里出现 1,974 次、"<cost>"
+//      641 次、五种颜色各 370 上下，那是一张没人给玩家看过的表。
+//   ③ 得能看见效果。"<GREY><i>升级：…" 在框里只是一串尖括号，进了游戏才是
+//      一行灰斜体小字。预览按游戏自己的读法画一遍。
+//
+// 两条从数据里读出来的规矩，写错会白忙一场：
+//   · "<b>" 和 "<i>" 是开关，不是成对的标签。整张 zh 表里闭标签只有 12 处，
+//     而 "<b>" 有 1,974 处，游戏里都写成 "<b>民兵<b>"：开一次粗，再写一次关。
+//   · 颜色一直管到下一个颜色标记或 "<DEFAULT>"，段落结束不会自己复位。
+const ED_MARKS = [
+  {ins: "<b>",
+   say: "加粗开关。开一次粗，再写一次就关；游戏里的标题都写成 <b>民兵<b>。"},
+  {ins: "<i>",
+   say: "斜体开关。说明最后那段「升级：…」就是斜体，结尾的 <DEFAULT> 会关掉它。"},
+  {ins: "\n", show: "换行",
+   say: "换行。表里一行存一整段，换行写成反斜杠加 n；直接敲回车也一样。"},
+  {ins: "<cost>",
+   say: "换成本条记录的造价：食物 / 木材 / 石头 / 黄金 / 人口上限，按现在的数值算。"},
+  {ins: "<hp>", say: "换成生命值。"},
+  {ins: "<attack>", say: "换成显示攻击力。"},
+  {ins: "<armor>", say: "换成显示近战护甲。"},
+  {ins: "<piercearmor>", say: "换成显示远程护甲。"},
+  {ins: "<range>", say: "换成显示射程。"},
+  {ins: "<garrison>", say: "换成驻军容量。"},
+  {ins: "<DEFAULT>",
+   say: "回到默认：颜色、加粗、斜体全部复位。段落结尾也常常写它。"},
+  {ins: "<GREY>", say: "从这个字起换成灰色，直到下一个颜色标记。"},
+  {ins: "<BLUE>", say: "从这个字起换成蓝色，直到下一个颜色标记。"},
+  {ins: "<RED>", say: "从这个字起换成红色，直到下一个颜色标记。"},
+  {ins: "<GREEN>", say: "从这个字起换成绿色，直到下一个颜色标记。"},
+  {ins: "<YELLOW>", say: "从这个字起换成黄色，直到下一个颜色标记。"},
+  {ins: "<PURPLE>", say: "从这个字起换成紫色，直到下一个颜色标记。"},
+  {ins: "<AQUA>", say: "从这个字起换成青色，直到下一个颜色标记。"},
+  {ins: "<ORANGE>", say: "从这个字起换成橙色，直到下一个颜色标记。"},
+];
+
+// 颜色标记 -> 预览用的 class。查表而不是拼字符串：拼出来的 class 名在 CSS 里
+// 不存在时不会报错，只会静默地不着色。
+const ED_MARK_CLS = {
+  GREY: "pv-grey", BLUE: "pv-blue", RED: "pv-red", GREEN: "pv-green",
+  YELLOW: "pv-yellow", PURPLE: "pv-purple", AQUA: "pv-aqua",
+  ORANGE: "pv-orange",
+};
+// 会被换成这条记录数值的那几个标记。
+const ED_MARK_NUM = {
+  hp: "hp", attack: "attack", armor: "armor", piercearmor: "piercearmor",
+  range: "range", garrison: "garrison",
+};
+
+// 预览要用的数值，全部从这一条记录自己的字段里读：玩家在别的面板改了攻击力，
+// 预览跟着变，不会印出一个和游戏对不上的数。
+function edStatsOf(rows) {
+  const one = (n) => {
+    const r = rows.find((x) => x.name === n);
+    return r ? r.value : null;
+  };
+  const fmt = (v) => ((v === null || v === undefined) ? "（无）" : String(v));
+  // 造价那一组字段在两边的名字不一样：单位挂在 Creatable 下面，科技直接在
+  // 顶上。写死一边就会让另一边永远显示「不要钱」，而这是预览里第一个会被
+  // 玩家拿来对照数字的地方。
+  const pre = rows.some((x) => x.name === "Creatable.ResourceCosts.0.Type")
+    ? "Creatable." : "";
+  const costs = [];
+  for (let i = 0; i < 3; i += 1) {
+    const base = pre + "ResourceCosts." + i + ".";
+    const t = one(base + "Type");
+    const a = one(base + "Amount");
+    if (t === null || a === null) { continue; }
+    if (Number(t) < 0 || !Number(a)) { continue; }
+    const r = rows.find((x) => x.name === base + "Type");
+    costs.push(((r && r.enum_text) || ("资源 " + t)) + " " + a);
+  }
+  const range = one("Type50.DisplayedRange");
+  return {
+    cost: costs.length ? costs.join("，") : "不要钱",
+    hp: fmt(one("HitPoints")),
+    attack: fmt(one("Type50.DisplayedAttack")),
+    armor: fmt(one("Type50.DisplayedMeleeArmour")),
+    piercearmor: fmt(one("Creatable.DisplayedPierceArmour")),
+    range: ((range === null || range === undefined) ? "（无）" : String(Number(range))),
+    garrison: fmt(one("GarrisonCapacity")),
+  };
+}
+
+// 把一段带标记的文字画成游戏里的样子。
+//
+// 有意的不客气：认不出来的尖括号原样印出来并标灰。玩家把一个标签拼错时，
+// 应该在这里就看见「<GREY 会印在屏幕上」，而不是等进了游戏才发现。
+function edPreview(host, text, stats) {
+  host.textContent = "";
+  const src = edShowText(text);
+  let bold = false, italic = false, colour = "";
+  const flush = (s) => {
+    if (!s) { return; }
+    const cls = [];
+    if (bold) { cls.push("pv-b"); }
+    if (italic) { cls.push("pv-i"); }
+    if (colour) { cls.push(colour); }
+    const sp = document.createElement("span");
+    if (cls.length) { sp.className = cls.join(" "); }
+    sp.textContent = s;
+    host.appendChild(sp);
+  };
+  const num = (s) => {
+    if (s === null || s === undefined) { return; }
+    flush("");
+    host.appendChild(el("span", "pv-num", String(s)));
+  };
+  // new RegExp 而不是字面量：这一段的尖括号在正则里要转义两次，读起来更糟。
+  const re = new RegExp("<(/?)([A-Za-z_]+)(?:=([^>]*))?>", "g");
+  let last = 0;
+  let m = re.exec(src);
+  while (m !== null) {
+    flush(src.slice(last, m.index));
+    last = m.index + m[0].length;
+    const close = m[1] === "/";
+    const tag = m[2].toUpperCase();
+    const arg = m[3];
+    if (tag === "B") { bold = !bold; }
+    else if (tag === "I") { italic = !italic; }
+    else if (tag === "DEFAULT") { colour = ""; bold = false; italic = false; }
+    else if (ED_MARK_CLS[tag]) { colour = close ? "" : ED_MARK_CLS[tag]; }
+    else if (tag === "COST") { num(stats ? stats.cost : "造价"); }
+    else if (tag === "STATIC_COST") {
+      const bits = String(arg || "").split(",");
+      num(bits.length > 1 ? bits[1] : (bits[0] || ""));
+    } else if (stats && ED_MARK_NUM[tag.toLowerCase()]) {
+      num(stats[ED_MARK_NUM[tag.toLowerCase()]]);
+    } else {
+      host.appendChild(el("span", "pv-none", m[0]));
+    }
+    m = re.exec(src);
+  }
+  flush(src.slice(last));
+}
+
+// 标记清单只有一份，插进「最后点的那个框」。
+//
+// 一开始是每个框下面各配一份，实测 5 个框就是 95 颗按钮、面板 2,248px 高，
+// 而玩家一次只改一行；同样的 19 颗按钮重复五遍，除了把面板撑长没有别的用处。
+// 所以改成一份，框拿到焦点时记下来，按钮插进那个框的光标处。
+const ED_TX = { active: null, label: "", say: null };
+
+function edTxFocus(inp, label, sync) {
+  ED_TX.active = inp;
+  ED_TX.label = label;
+  ED_TX.sync = sync;
+  if (ED_TX.say) {
+    ED_TX.say.textContent = "点一格，插到「" + label + "」的光标处。"
+      + "尖括号是给游戏看的，不会印出来。";
+  }
+}
+
+function edMarkBar() {
+  const bar = el("div", "txpal");
+  const chips = el("div", "txchips");
+  const rest = "先点一下要改的框，再点一格插到光标处。"
+    + "尖括号是给游戏看的，不会印出来。";
+  const say = el("div", "txsay", rest);
+  ED_TX.say = say;
+  for (const m of ED_MARKS) {
+    // 换行那一格的 ins 是一个真换行符，直接印出来就是一块空白按钮，
+    // 玩家只看见排错了版，所以它单独带一个 show。
+    const face = m.show || m.ins;
+    const b = el("button", "chip", face);
+    b.type = "button";
+    b.title = m.say;
+    b.setAttribute("aria-label", face + "：" + m.say);
+    b.onmouseenter = () => { say.textContent = m.say; };
+    b.onmouseleave = () => {
+      say.textContent = ED_TX.active
+        ? "点一格，插到「" + ED_TX.label + "」的光标处。"
+        : rest;
+    };
+    b.onfocus = () => { say.textContent = m.say; };
+    b.onblur = () => {
+      say.textContent = ED_TX.active
+        ? "点一格，插到「" + ED_TX.label + "」的光标处。"
+        : rest;
+    };
+    b.onclick = () => {
+      // 一进来还没点过任何框时，落到第一个能写的框上：玩家通常就是从
+      // 「名字」往下改，先点框再点标记这动作他没必要学。
+      let inp = ED_TX.active;
+      if (!inp) {
+        inp = document.querySelector("#edtext .fxbody textarea:not(:disabled)");
+        if (inp) { edTxFocus(inp, inp.dataset.txlabel || "", null); }
+      }
+      if (!inp) { toast("这条记录没有能写字的栏", "bad"); return; }
+      // 插在选区上，光标停在插入内容之后：连点两次就能写成 <GREY>x<DEFAULT>。
+      const a = inp.selectionStart || 0;
+      const z = inp.selectionEnd || 0;
+      const v = String(inp.value || "");
+      inp.value = v.slice(0, a) + m.ins + v.slice(z);
+      inp.selectionStart = a + m.ins.length;
+      inp.selectionEnd = a + m.ins.length;
+      inp.focus();
+      if (typeof ED_TX.sync === "function") { ED_TX.sync(); }
+    };
+    chips.appendChild(b);
+  }
+  bar.appendChild(chips);
+  bar.appendChild(say);
+  return bar;
+}
+
 function drawTextBox(body, d) {
   const kind = edKindOf(d);
   const id = edIdOf(d);
   const fields = ED_TEXT_FIELDS[kind] || ED_TEXT_FIELDS.unit;
   const rows = (ED_FIELDS && ED_FIELDS.fields) || [];
+  const stats = edStatsOf(rows);
   body.appendChild(el("div", "icl1",
-    "写的是游戏里显示的文字，不是编号。工具会新造一条字符串表行，"
-    + "把这条记录的编号指过去；保存成 mod 时表和 .dat 一起落盘。"));
+    "写的是游戏里显示的文字，不是编号。换了名字或说明，保存成 mod 时"
+    + "连字符串表一起落盘；原来那句话不会留在包里。框里已经填好现在的内容，"
+    + "在原来的话上改就行。"));
+  // 一份清单管这一页所有的框，所以它挂在最上面并且滚走时不跟着走：
+  // 改到第 4 段时还得能点标记，但不必先滚回页首。
+  body.appendChild(edMarkBar());
+
   for (const [name, zh] of fields) {
     const f = rows.find((x) => x.name === name);
-    const line = el("div", "icrow");
-    const words = el("div", "icwords");
     const now = f ? (f.text || "") : "";
-    words.appendChild(el("div", "icl1", zh + "（" + name + "）"));
-    words.appendChild(el("div", "icl2", f
-      ? ("现在是：" + (now ? "「" + now + "」" : "空")
-        + "  编号 " + f.value)
-      : "这条记录没有这一栏"));
-    const inp = el("input");
-    inp.type = "text";
-    inp.maxLength = 512;
-    inp.placeholder = now || "写一段新文字";
+    const row = el("div", "txrow");
+    const head = el("div", "txhead");
+    head.appendChild(el("span", "t", zh));
+    head.appendChild(el("span", "n", name));
+    row.appendChild(head);
+    // Said in words, not as an empty box: a record that does not carry the
+    // column cannot gain it by typing here -- the .dat would have to grow a
+    // field -- so the panel states that instead of inviting a write.
+    row.appendChild(el("div", f ? "txnow" : "txnow none", f
+      ? (now ? "现在是：「" + edShowText(now) + "」 · 编号 " + f.value
+        : "现在是空的 · 编号 " + f.value)
+      : "这个版本没有这一栏，写不了。"));
+
+    const inp = el("textarea");
+    inp.rows = 3;
+    // 预填：这就是玩家抱怨的那件事。空框让他从零开始写，而他要做的通常只是
+    // 改一句；帮助条那种几百个字更是没法重打一遍。
+    inp.value = f ? edShowText(now) : "";
+    inp.placeholder = now ? "在原来的话上改，或者整段换掉" : "写一段新文字";
     inp.setAttribute("aria-label", name + " 的新文字");
     inp.dataset.field = name;
+    inp.dataset.txlabel = zh;
     inp.disabled = !f;
+
+    const prevHead = el("div", "txsay",
+      "预览：游戏会把尖括号换成下面这样，数值取这条记录现在的值");
+    const prev = el("div", "txprev");
+
     const go = el("button", "chip", "写这段文字");
     go.disabled = !f;
+    const count = el("span", "txcount", "");
+    // The count is the only thing that says a long paragraph is still inside
+    // the bound, and it turns red before the server has to answer with an
+    // error the player would read as "the tool broke".
+    const sync = () => {
+      const n = String(inp.value || "").length;
+      count.textContent = n + " / " + ED_TEXT_LIMIT;
+      count.className = n > ED_TEXT_LIMIT ? "txcount over" : "txcount";
+      go.disabled = !f || !n || n > ED_TEXT_LIMIT;
+      edPreview(prev, inp.value || "", stats);
+    };
+    inp.addEventListener("input", sync);
+
+    inp.oninput = sync;
+    // 那一份标记清单插进「最后点过的那个框」，所以每个框只需要记住自己是哪个。
+    inp.onfocus = () => { edTxFocus(inp, inp.dataset.txlabel || "", sync); };
+    row.appendChild(inp);
+    row.appendChild(prevHead);
+    row.appendChild(prev);
+
     go.onclick = async () => {
       const text = String(inp.value || "").trim();
       if (!text) { toast("先在框里写一段文字", "bad"); inp.focus(); return; }
+      if (text.length > ED_TEXT_LIMIT) {
+        toast("一段文字最多 " + ED_TEXT_LIMIT + " 个字", "bad");
+        inp.focus();
+        return;
+      }
       go.disabled = true;
       const was = go.textContent;
       go.textContent = "写着…";
@@ -12719,11 +14436,13 @@ function drawTextBox(body, d) {
           kind: kind, record: id, field: name, text: text,
           civ: kind === "tech" ? undefined : edScopeCiv(), dry: false,
         });
-        toast("已记下：" + (w.label || zh) + " → 「" + text + "」", "ok");
+        // A 帮助条 is a paragraph; echoing all of it would push the toast
+        // across the window. Say which column moved and clip the words.
+        const echo = text.length > 32 ? text.slice(0, 32) + "…" : text;
+        toast("已记下：" + (w.label || zh) + " → 「" + echo + "」", "ok");
         // Not `edAfterRename`: that one overwrites the row's label, which is
-        // right for 名字 and wrong for 帮助条 -- the list would start calling a
-        // unit by its help text.  Re-open the pane instead; the row that
-        // carries the id is re-read and the field table shows the new words.
+        // right for 名字 and wrong for 帮助条 -- the list would start calling
+        // a unit by its help text. Re-open the pane instead.
         try {
           const st = await api("/api/session-info");
           edSyncPending(st.pending, st.edits, st);
@@ -12732,16 +14451,114 @@ function drawTextBox(body, d) {
       } catch (e) {
         toast(e.message, "bad");
       } finally {
-        go.disabled = false;
         go.textContent = was;
+        sync();
       }
     };
-    const cell = el("div", "icrow");
-    cell.appendChild(inp);
-    cell.appendChild(go);
-    words.appendChild(cell);
-    line.appendChild(words);
-    body.appendChild(line);
+
+    const foot = el("div", "txfoot");
+    foot.appendChild(go);
+    foot.appendChild(count);
+    row.appendChild(foot);
+    body.appendChild(row);
+    sync();
+  }
+  drawProseBox(body, d);
+}
+
+// ---- 长说明：游戏自己印的那一段 ----------------------------------------
+//
+// 这一段不是「一栏」，因为 .dat 里没有一个字段指着它：单位的名那一栏存 5079，
+// 游戏自己算 5079 + 21000 = 26079 去查要印的那段话。所以它不能新造一个编号
+// （新造出来的编号没人读），只能把 26079 这一行照原样重写一遍：引擎把
+// `key-value-modded-strings-utf8.txt` 盖在自己的表上，模组开着时读到的就是这段话。
+// 服务端 `/api/record-prose` 做的就是这件事，这里只是它的输入框。
+function drawProseBox(body, d) {
+  const kind = edKindOf(d);
+  const id = edIdOf(d);
+  const rows = (d && d.prose) || [];
+  const stats = edStatsOf((ED_FIELDS && ED_FIELDS.fields) || []);
+  const head = el("div", "seclab", "玩家最常看的那一段（长说明）");
+  body.appendChild(head);
+  body.appendChild(el("div", "icl1",
+    "这一段是游戏自己从上面「名字」那一栏的编号算出来的，所以它不是新写一行，"
+    + "而是把游戏自己那一行换掉：模组开着时读到你写的，关掉就回到原文。"));
+  if (!rows.length) {
+    body.appendChild(el("div", "txnow none",
+      "这条记录没有长说明（游戏不给它印这一段），所以这里没有可改的。"));
+    return;
+  }
+  for (const p of rows) {
+    const row = el("div", "txrow");
+    const h = el("div", "txhead");
+    h.appendChild(el("span", "t", p.label || "长说明"));
+    h.appendChild(el("span", "n", "编号 " + p.sid));
+    row.appendChild(h);
+    row.appendChild(el("div", "txnow", edShowText(p.text || "") ));
+    const inp = el("textarea");
+    inp.rows = 8;
+    inp.value = edShowText(p.text || "");
+    inp.setAttribute("aria-label", "长说明的新文字");
+    inp.dataset.prose = String(p.sid);
+    inp.dataset.txlabel = p.label || "长说明";
+    const prevHead = el("div", "txsay",
+      "预览：游戏会把尖括号换成下面这样，数值取这条记录现在的值");
+    const prev = el("div", "txprev");
+    const go = el("button", "chip", "换成这段话");
+    const back = el("button", "chip", "恢复游戏原文");
+    back.disabled = !p.overridden;
+    const count = el("span", "txcount", "");
+    const sync = () => {
+      const n = String(inp.value || "").length;
+      count.textContent = n + " / " + ED_TEXT_LIMIT;
+      count.className = n > ED_TEXT_LIMIT ? "txcount over" : "txcount";
+      go.disabled = !n || n > ED_TEXT_LIMIT;
+      back.disabled = !p.overridden;
+      edPreview(prev, inp.value || "", stats);
+    };
+    inp.oninput = sync;
+    // 那一份标记清单插进「最后点过的那个框」，所以每个框只需要记住自己是哪个。
+    inp.onfocus = () => { edTxFocus(inp, inp.dataset.txlabel || "", sync); };
+    row.appendChild(inp);
+    row.appendChild(prevHead);
+    row.appendChild(prev);
+    const foot = el("div", "txfoot");
+    foot.appendChild(go);
+    foot.appendChild(back);
+    foot.appendChild(count);
+    row.appendChild(foot);
+    body.appendChild(row);
+    sync();
+    const write = async (text) => {
+      go.disabled = true;
+      back.disabled = true;
+      try {
+        const w = await api("/api/record-prose", {
+          kind: kind, record: id, column: p.column, text: text,
+          civ: kind === "tech" ? undefined : edScopeCiv(), dry: false,
+        });
+        toast(w.clears ? "已换回游戏原文，保存后生效" : "已记下长说明，保存后生效", "ok");
+        try {
+          const st = await api("/api/session-info");
+          edSyncPending(st.pending, st.edits, st);
+        } catch (e) { /* 头部只是提示，改动已经写进内存 */ }
+        await openEditor({id: id, kind: kind});
+      } catch (e) {
+        toast(e.message, "bad");
+        sync();
+      }
+    };
+    go.onclick = () => {
+      const text = String(inp.value || "").trim();
+      if (!text) { toast("要填一段文字；想撤掉就按「恢复游戏原文」", "bad"); inp.focus(); return; }
+      if (text.length > ED_TEXT_LIMIT) {
+        toast("一段文字最多 " + ED_TEXT_LIMIT + " 个字", "bad");
+        inp.focus();
+        return;
+      }
+      write(text);
+    };
+    back.onclick = () => { write(""); };
   }
 }
 
@@ -14977,14 +16794,9 @@ function renderClauses(clauses) {
   if (good) {
     const names = clauses.filter(buildable).map(c =>
       (c.entity ? c.entity + " " : "") + (c.text.length > 26 ? c.text.slice(0, 26) : c.text));
-    // Two limits live on this line.  `.slice(0, 60)` is the engine's 100-byte cap
-    // written as characters, which is wrong for Chinese: 60 characters can be 180
-    // bytes, and the title then gets cut by the engine into a folder name that
-    // does not exist -- a mod that says it is enabled and does nothing.  A path
-    // in a sentence would also put `/` or `:` into a folder name.  So the page
-    // trims to 60 characters for looks, and the server trims to 100 BYTES because
-    // this title is `title_auto`.
-    AUTO_TITLE = ("dsh " + names.join(" + ")).slice(0, 60);
+    // 引擎的 100 字节上限，按字节截（fitTitleBytes）。这个名字同时是一个文件夹名，
+    // 句子里的路径会带进冒号或斜杠，那部分由服务端 fit_auto_title 去掉。
+    AUTO_TITLE = fitTitleBytes(APP_NAME + " " + names.join(" + "));
     $("#title").value = AUTO_TITLE;
   }
 }
@@ -14998,17 +16810,25 @@ async function doBuild() {
   const intents = usable.map(c => c.intent);
   if (!intents.length) return;
   $("#btn-build").disabled = true;
+  // Seventeen seconds, measured 2026-11-28, with nothing on screen but a
+  // disabled button: two parses of a 93 MB stream, a compile and a re-parse.
+  // The bar is drawn BEFORE the request, so it is already there when the first
+  // poll lands -- and `watchJob`'s seq rule keeps it from adopting the previous
+  // build's finished 100 %.
+  $("#buildbar").innerHTML = "";
+  const bar = jobBar($("#buildbar"), "生成中");
+  let stopBar = watchJob("build", bar);
   try {
     const typed = $("#title").value.trim();
     // The author and the 简介 the player typed travel with the build, so the
     // mod manager shows what they wrote instead of this tool's name and an
-    // empty description.  Both may be blank: a blank author falls back to "dsh"
-    // (what every earlier build used) and a blank description stays blank --
+    // empty description.  Both may be blank: a blank author falls back to the
+    // tool name in appversion.AUTHOR and a blank description stays blank --
     // inventing a description is exactly the thing this change removes.
     const typedAuthor = $("#author").value.trim();
     const typedDesc = $("#desc").value;
     const b = await api("/api/build", {
-      intents, title: typed || null, author: typedAuthor || "AoE2 DE Mod Workshop",
+      intents, title: typed || null, author: typedAuthor || APP_NAME,
       description: typedDesc,
       // Says the title above was written by this page, not by the player, so the
       // server may trim it to the engine's 100-byte limit.  Three Chinese
@@ -15029,6 +16849,11 @@ async function doBuild() {
     // touch the displayed name: the folder is what `mod-status.json`'s `Path`
     // points at, so moving it would orphan the mod in the engine's own list.
     const shown = man.info && man.info.Title ? man.info.Title : $("#title").value.trim();
+    // The build slot is finished; the copy into the profile is its own job.
+    // One bar, two keys: a second bar appearing under the first for a
+    // two-second copy is noise.
+    stopBar();
+    stopBar = watchJob("install", bar);
     const inst = await api("/api/install", {
       mod_dir: dir, name: shown, title: shown,
       enabled: true, position: 0,
@@ -15105,8 +16930,18 @@ async function doBuild() {
     toast("没做成：" + e.message, "bad");
     $("#buildnote").innerHTML = "";
     $("#buildnote").appendChild(el("div", "err", e.message));
+    // A failed build keeps the last percent it reached: `jobs.fail` deliberately
+    // does not rewind, because "it got to 编译 and stopped" is the one fact a
+    // player can report.  The bar stays, the red line under it says why.
+    stopBar();
+    bar.label.textContent = "失败";
+    bar.fill.classList.add("bad");
   } finally {
     $("#btn-build").disabled = false;
+    stopBar();
+    // One second is long enough to read 100 % and short enough not to look
+    // like work that never ends.
+    setTimeout(function () { bar.remove(); }, 1000);
   }
 }
 
@@ -20698,6 +22533,56 @@ if (typeof document !== "undefined" && document.addEventListener) {
 // `PET` itself is declared at the top with the other page state, because boot
 // calls `applyPrefs()` before this block runs.
 
+// Every failure ends in a next step.  The first thing this panel ever said to a
+// new user was 「问不通：ModuleNotFoundError: No module named 'sqlite3'」 --
+// true, unreadable, and it named nothing to press.  Three buckets cover what
+// actually goes wrong: the corpus cannot be opened, no endpoint is configured,
+// or the endpoint answered something unusable.  Only the last one is worth the
+// service's own words.
+function petShort(m) {
+  const s = String(m || "").replace(/\s+/g, " ").trim();
+  return s.length > 150 ? s.slice(0, 150) + "…" : s;
+}
+
+function petGoModel() {
+  // The panel is the only place the three fields exist, so the button walks
+  // there rather than describing the trip: show the page, open the tab, put the
+  // caret in the first box.
+  showView("settings");
+  const tab = $("#settab-model");
+  if (tab) tab.click();
+  const box = $("#ai-model-base");
+  if (box) setTimeout(() => box.focus(), 30);
+}
+
+function petNeedModel(what) {
+  petPush("assistant",
+          "「" + what + "」要接一个大模型才算活起来：去「设置 → 模型」填上接口地址、"
+          + "模型名和密钥就能对话。不填也能问，我会把资料原文连行号摆给你。",
+          {kind: "bad", act: {label: "去填三栏", run: petGoModel}});
+  petState("还没接模型", "bad");
+}
+
+function petFail(e, what) {
+  const m = String((e && e.message) || e || "");
+  const low = m.toLowerCase();
+  if (low.indexOf("sqlite") >= 0 || low.indexOf("modulenotfound") >= 0
+      || low.indexOf("knowledge.db") >= 0) {
+    petPush("assistant",
+            "我这边的资料库没装上，打不开 knowledge.db。换一份新的发布包就好；"
+            + "在那之前问我，我只能说没找到。", {kind: "bad"});
+    petState("资料库没装好", "bad");
+    return;
+  }
+  if (low.indexOf("没有配") >= 0 || low.indexOf("没配") >= 0
+      || low.indexOf("ai_key") >= 0 || low.indexOf("ai_base") >= 0) {
+    petNeedModel(what);
+    return;
+  }
+  petPush("assistant", what + "没成：" + petShort(m), {kind: "bad"});
+  petState("没成", "bad");
+}
+
 function petState(text, kind) {
   const n = $("#pet-state");
   if (!n) return;
@@ -20719,6 +22604,14 @@ function petPush(role, text, extra) {
   if (PET.log.length > 40) PET.log.splice(0, PET.log.length - 40);
   const row = el("div", "pturn " + (role === "user" ? "me" : (e.kind === "bad" ? "bad" : "ai")),
                  text || "");
+  // A failure is only useful if it names something to press.  `act` is that
+  // press: one chip under the sentence, carrying its own callback, so the
+  // text never has to describe a five-step trip through the sidebar.
+  if (e.act) {
+    const b = el("button", "chip act", e.act.label);
+    b.onclick = () => { e.act.run(); };
+    row.appendChild(b);
+  }
   if (e.src) row.appendChild(el("span", "src", e.src));
   log.appendChild(row);
   log.scrollTop = log.scrollHeight;
@@ -20763,7 +22656,7 @@ const PET_FACE = {
 // mood is a thing the assistant feels, and "she happens to be waving" is not.
 const PET_POSES = ["idle", "think", "happy", "sad", "sleep", "approval", "edit",
                    "sing", "side", "back", "wave", "eat", "pat", "look",
-                   "walk1", "walk2"];
+                   "hold", "walk1", "walk2"];
 // What the idle loop is allowed to show when nothing is happening.  `think`,
 // `sad` and `approval` are left out on purpose: they say something went wrong
 // or is pending, and a character that frowns for no reason reads as broken.
@@ -20794,8 +22687,11 @@ function petFace(name) {
 // seconds reads as the character doing something.  Listed explicitly instead of
 // probed: a 404 would cost a round trip on every borrow and show as a frozen
 // face, and a test can diff this list against the folder.
+// "hold" is the cobra car: it is only ever shown by the easter egg, never
+// borrowed by the idle loop, which is why it is here and not in PET_LIVE.
 const PET_CLIPS = ["walk", "pat", "idle", "think", "happy", "sad", "sleep",
-                   "approval", "edit", "sing", "side", "back", "wave", "eat", "look"];
+                   "approval", "edit", "sing", "side", "back", "wave", "eat", "look",
+                   "hold"];
 
 let PET_POSE_T = 0;
 function petPose(file, ms) {
@@ -20927,21 +22823,46 @@ function petBallTop() {
   return PET.top;
 }
 
+// text became a structure: a string means text only (the pat/feed lines keep
+// passing strings, so none of them had to change), an object means { text, emo }.
+// A value in emo puts one 128x128 transparent sticker left of the words.
 function petBubble(text, ms) {
   const b = $("#pet-bubble");
   if (!b) return;
   const box = $("#pet");
-  b.textContent = text || "";
-  b.classList.toggle("on", !!text);
+  const spec = text && typeof text === "object" ? text : { text: text };
+  const words = spec.text || "";
+  b.textContent = "";
+  if (spec.emo) {
+    const img = document.createElement("img");
+    img.className = "pemo";
+    img.alt = "";
+    img.setAttribute("aria-hidden", "true");
+    img.src = "/static/art/pet/emo/" + spec.emo + ".png";
+    // A missing file takes its slot with it: a broken-image icon inside the
+    // bubble reads as a bug, an empty corner reads as nothing.
+    img.onerror = () => { img.remove(); b.classList.toggle("solo", !words); };
+    b.appendChild(img);
+  }
+  if (words) {
+    const span = document.createElement("span");
+    span.className = "ptxt";
+    span.textContent = words;
+    b.appendChild(span);
+  }
+  const on = !!(spec.emo || words);
+  b.classList.toggle("solo", !!spec.emo && !words);
+  b.classList.toggle("withemo", !!spec.emo);
+  b.classList.toggle("on", on);
   if (box) {
     // Measured once the text is in, because the height depends on how long the
     // line is: a two-word reply fits above a ball that a three-line one does
     // not.  Height is read after layout, so this cannot be hoisted.
     box.classList.remove("bdown");
-    if (text && petBallTop() < b.offsetHeight + 16) box.classList.add("bdown");
+    if (on && petBallTop() < b.offsetHeight + 16) box.classList.add("bdown");
   }
   if (PET_BUB_T) { clearTimeout(PET_BUB_T); PET_BUB_T = 0; }
-  if (text) PET_BUB_T = setTimeout(() => b.classList.remove("on"), ms || 6000);
+  if (on) PET_BUB_T = setTimeout(() => b.classList.remove("on"), ms || 6000);
 }
 
 function petRank(bond) {
@@ -21058,6 +22979,36 @@ function petTurn() {
 // behaviour every desktop pet has and the reason they stop being furniture.
 let PET_SAY = 0;
 let PET_TICK = 0;
+// When the egg line was last said.  Locked, that line is the only clue to the
+// cobra car, and leaving it to a dice roll meant a player could sit here all
+// evening and never hear it.  It now has a floor: ninety seconds without the
+// hint and the next sentence IS the hint.  Unlocked, the floor goes away -- the
+// player already found the car, so it goes back to being an occasional joke.
+let PET_HINT_AT = 0;
+// 随机一句话，外加一张表情。 四成只弹图不说话-表情包的意义就在这里，
+// 每次都配一句解释就成了通知。  三成说当前页的用法（那才是真有用的一条），
+// 剩下的卖萌。  彩蛋句（跑车）不在此列：它是暗号，弹图会抢走注意力。
+function petSay(force) {
+  const view = typeof petContext === "function" ? (petContext().view || "") : "";
+  const tip = PET_TIP_PAGE[view] || petContextTip();
+  const emo = PET_EMO[Math.floor(Math.random() * PET_EMO.length)];
+  if (force) { petBubble({ text: force, emo: emo }, 9000); return; }
+  const roll = Math.random();
+  if (roll < 0.40) { petBubble({ emo: emo }, 5200); return; }
+  if (roll < 0.72 && tip) { petBubble({ text: tip, emo: emo }, 10000); return; }
+  const cute = PET_CUTE[Math.floor(Math.random() * PET_CUTE.length)];
+  petBubble({ text: cute, emo: emo }, 8000);
+}
+
+// 当前页没写 tip 时退到通用句，再退到 PET_LINES 里那句老话，
+// 保证永远有话可说。
+function petContextTip() {
+  if (Math.random() < 0.5) {
+    return PET_TIP_ANY[Math.floor(Math.random() * PET_TIP_ANY.length)];
+  }
+  return PET_LINES[Math.floor(Math.random() * PET_LINES.length)];
+}
+
 function petIdleTick() {
   if (!PREFS.pet || !$("#pet")) return;
   const now = Date.now();
@@ -21080,12 +23031,31 @@ function petIdleTick() {
     }
     return;
   }
-  petMood("idle");
-  // Whispering is off in 静心 mode and off while the window is in the
-  // background: a tool that talks to an empty room is the one users mute.
-  if (!PET.open && !PREFS.calm && document.hasFocus() && now - PET_SAY > 180000) {
+  // Only reset the mood on an actual transition.  `petMood("idle")` on every
+  // tick tore down whatever clip was on screen -- including the cobra car --
+  // so a hold started one tick earlier could vanish before it finished.
+  if (PET.mood !== "idle") petMood("idle");
+  // Whispering is off in 静心 mode and off while the tab is hidden.  It is NOT
+  // gated on `document.hasFocus()`: this tool is used next to a game, so the
+  // page sits behind a fullscreen window for hours at a stretch, hasFocus() is
+  // false the whole time, and she went completely silent -- which is exactly
+  // when a companion is supposed to be talking.  A hidden tab still keeps quiet.
+  // 三分钟一句在桌面宠物里等于不说话；五十秒实测还是嫌冷清。二十秒一句，
+  // 配合 8 秒的 `PET_TICK`，才像有人坐在旁边而不是每集出现一次。
+  if (!PET.open && !PREFS.calm && !document.hidden && now - PET_SAY > 20000) {
     PET_SAY = now;
-    petBubble(PET_LINES[Math.floor(Math.random() * PET_LINES.length)], 7000);
+    // 彩蛋还锁着的时候，这句话是唯一的线索，所以给它一个下限：九十秒没说过，
+    // 下一句就一定是它。解锁之后下限撤掉，回到偶尔说一次的彩蛋。
+    let hint = "";
+    if (EGG_ON) {
+      if (Math.random() < 0.18) hint = PET_HINT;
+    } else if (now - PET_HINT_AT > 90000 || Math.random() < 0.30) {
+      hint = PET_HINT;
+    }
+    // 说到跑车就把跑车抱出来。这句话和那个动作是同一件事，分开看
+    // 两样都像没生效：一个说了看不见，一个等了半天才出现。
+    if (hint) { PET_HINT_AT = now; petPose("hold", 9000); }
+    petSay(hint);
   }
 }
 
@@ -21222,8 +23192,9 @@ function petToggle(open) {
 
 async function petMeta() {
   if (PET_META) {
-    petState(PET_META.available ? "模型已接" : "没配模型",
-             PET_META.available ? "ok" : "");
+    petState(PET_META.broken ? "读不到状态"
+             : (PET_META.available ? "模型已接" : "没配模型"),
+             PET_META.broken ? "bad" : (PET_META.available ? "ok" : ""));
     petWritePaint();
     return;
   }
@@ -21235,8 +23206,12 @@ async function petMeta() {
     petState(PET_META.available ? (PET_META.name || "模型已接") : "没配模型",
              PET_META.available ? "ok" : "");
   } catch (e) {
-    PET_META = {available: false, name: "", chunks: 0};
-    petState("没配模型");
+    // A read that threw is not the same fact as a read that said 'no key'.
+    // Reporting it as 没配模型 sent the player to fill three boxes that would
+    // not have changed anything, because the server was failing before it ever
+    // looked at them.
+    PET_META = {available: false, name: "", chunks: 0, broken: true};
+    petState("读不到状态", "bad");
   }
   petWritePaint();
 }
@@ -21318,14 +23293,20 @@ async function petAsk() {
           return name + sec + "，第 " + h.line + " 行起";
         }).join("；")
       : "";
-    petPush("assistant", (r && r.text) || "这次没答上来。", {src: src});
+    // Offline is not a failure: the corpus answered and the citation proves it.
+    // It is, however, the one moment where the player is reading a pile of raw
+    // text and would rather have a sentence, so the way to get one is offered
+    // once per session instead of on every turn.
+    const offer = !!(r && r.offline) && !PET.nudged;
+    if (offer) PET.nudged = true;
+    petPush("assistant", (r && r.text) || "这次没答上来。",
+            {src: src, act: offer ? {label: "去填三栏", run: petGoModel} : null});
     petState(r && r.offline ? "资料原文" : ((r && r.model) || "模型已接"),
              r && r.offline ? "" : "ok");
     petMood("happy", 2000);
     petTurn();
   } catch (e) {
-    petPush("assistant", "问不通：" + e.message, {kind: "bad"});
-    petState("出错", "bad");
+    petFail(e, "问");
     petMood("sad", 2400);
   } finally {
     PET.busy = false;
@@ -21377,8 +23358,7 @@ async function petRead() {
       petMood("sad", 2000);
     }
   } catch (e) {
-    petPush("assistant", "没写出来：" + e.message, {kind: "bad"});
-    petState("出错", "bad");
+    petFail(e, "读");
   } finally {
     PET.busy = false;
   }
@@ -21415,11 +23395,10 @@ async function petWrite() {
       petMood("happy", 2200);
     }
   } catch (e) {
-    petPush("assistant", "写不出来：" + e.message, {kind: "bad"});
     // Not `petMeta()` here: that would read the cached meta and overwrite this
     // verdict with "没配模型" a moment later, so the one line explaining why the
     // button did nothing would be replaced by a label that does not explain it.
-    petState("模型不可用", "bad");
+    petFail(e, "写");
   } finally {
     PET.busy = false;
   }
@@ -21806,6 +23785,9 @@ function petBindDrag() {
     M.press = null;
     if (!p.moved) {
       petFollowStop();
+      // 连点：三秒内点满五下才叫彩蛋。单击照旧只开关面板 -- 一次点击
+      // 永远做一件事，彩蛋要的是「一直戳她」这个动作，不是某个键。
+      if (eggTap()) return;
       petToggle();
       return;
     }
@@ -21859,7 +23841,8 @@ if ($("#pet-btn")) $("#pet-btn").addEventListener("dblclick", petPat);
 petLoad();
 petMood("idle");
 PET.actAt = Date.now();
-PET_TICK = setInterval(petIdleTick, 20000);
+PET_HINT_AT = Date.now();
+PET_TICK = setInterval(petIdleTick, 8000);
 // A second, faster clock for the picture.  Twenty seconds is the right pace for
 // "is the player still here" and the wrong pace for "she is alive": at that
 // rate a player sees one pose and then goes back to work.  This one only ever
@@ -21877,13 +23860,25 @@ function petPoseTick() {
   // tick lands at 3.6 and cuts it off mid-gesture, so every clip would be
   // seen only from the waist up and none of them would finish.
   if (PET_VIDEO_KIND === "guest") return;
+  // The roll happens once every nine seconds now, so the ceiling is what
+  // decides the tempo.  A gesture is a punctuation mark: at three seconds
+  // apart the character was visibly changing costume the whole time you were
+  // reading, which reads as a broken clock rather than as someone keeping
+  // you company.
   const roll = Math.random();
-  if (roll > 0.70) return;
-  // One time in four she crosses a couple of steps instead of striking a pose.
-  // Without this the character is a photograph with a wobble.
-  if (roll < 0.12) { petWalk(1800 + Math.random() * 900); return; }
+  if (roll > 0.45) return;
+  // The cobra car gets its own slice of the roll.  It used to appear only
+  // while the chat band was open, so a player who never found the egg never
+  // saw the pose at all -- which made the whole unlock a rumour.
+  // One tick in nine seconds, so a sixth of the roll is roughly one cobra car
+  // every fifty-odd seconds.  A tenth read as "broken" rather than "rare":
+  // players reported the pose as something they had heard about, not seen.
+  if (roll < 0.16) { petPose("hold", 5200 + Math.random() * 2200); return; }
+  // She also crosses a couple of steps instead of striking a pose.  Without
+  // this the character is a photograph with a wobble.
+  if (roll < 0.22) { petWalk(2400 + Math.random() * 900); return; }
   const pick = PET_LIVE[Math.floor(Math.random() * PET_LIVE.length)];
-  petPose(pick, 3200 + Math.random() * 2600);
+  petPose(pick, 4200 + Math.random() * 3000);
 }
 
 // Parked on an edge, she tucks away and looks out now and then.  Without this
@@ -21927,7 +23922,7 @@ function petEdgeTick() {
   }
 }
 
-PET_POSE_TICK = setInterval(petPoseTick, 3600);
+PET_POSE_TICK = setInterval(petPoseTick, 9000);
 PET_EDGE_TICK = setInterval(petEdgeTick, 1500);
 if ($("#pet-in")) {
   // Enter asks; Shift+Enter is a newline.  The two buttons beside it cover the

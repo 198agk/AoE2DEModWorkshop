@@ -42,4 +42,8 @@ BUILD = os.environ.get("AOE2MOD_BUILD") or os.path.join(
 EXE = os.path.join(BUILD, "src-tauri", "target", "release",
                    "aoe2-mod-workshop.exe")
 BUNDLED_EXE = os.path.join(BUNDLE, "AoE2 DE Mod Workshop.exe")
+# There is no trainer path here any more.  The memory editor used to ship as a
+# standalone WinForms exe beside the workshop; it now runs inside the workshop's
+# own Python process (aoe2mod/cheat.py), so there is nothing separate to build,
+# copy or compare.
 RUN_UI = os.path.join(REPO, "tools", "run_ui.py")
