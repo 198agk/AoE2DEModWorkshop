@@ -18,8 +18,6 @@
 </p>
 
 <p align="center">
-  <a href="docs/教程.md"><b>📖 图文教程</b></a> ·
-  <a href="docs/教程.html">网页版</a> ·
   <a href="https://www.bilibili.com/opus/1279875150144077829">B 站专栏</a>
 </p>
 
@@ -289,7 +287,39 @@ $env:AOE2MOD_AI_MODEL = 'gpt-4o-mini'
 7. 二次发布分发须在 README 与产品「关于」页写明原作者与[作者主页链接](https://github.com/198agk)
 8. 游戏素材不在许可范围内：本工具不分发游戏素材。
 
-正文是 **PolyForm Noncommercial License 1.0.0**，全文在 [LICENSE](LICENSE)。
+---
+
+## 许可与使用条款
+
+**代码许可**：PolyForm Noncommercial License 1.0.0，全文在 [LICENSE](LICENSE)。它不是开源许可，是「源码公开但不可商用」。
+
+**署名**：二次发布（含改版、换皮、整合包）必须在本仓库 README 与产品「关于」页写明原作者 **RemonBo** 与 <https://github.com/198agk>，不得删改署名后再发。这一条是 LICENSE 之外作者另行要求的条件。
+
+**第三方组件**：发布包里带的 CPython、bottle、pythonnet、pywebview、Tauri、WebView2、OpenSSL 等各自有自己的许可，逐条列在 [NOTICE](NOTICE)。MIT / BSD / Apache 类许可要求保留版权声明，**分发时必须连带 LICENSE 与 NOTICE 一起给出去**，删掉即为违约。
+
+**游戏素材**：本工具不包含、不分发《帝国时代 2：决定版》的任何素材、文本、图标与数据。它只读你本机已有的文件，那些内容的版权属于 Microsoft / World's Edge / Forgotten Empires。
+
+**商标**：本工具是非官方作品，与上述权利人无隶属、无授权、无背书关系。
+
+**免责**：工具按现状提供，不附带任何担保。存档损坏、模组冲突、联机不同步、成就失效、账号处罚，风险与后果都由使用者承担。每次保存前工具会留一份原文件副本，但仍请自行备份 `resources/_common/dat`。
+
+---
+
+## 防倒卖与防改包
+
+这工具免费、源码公开，所以挡不住有人把源码拿走。挡得住的是**卖掉它**这件事本身。
+
+**唯一的官方发布渠道**是作者的 GitHub Releases（<https://github.com/198agk/AoE2DEModWorkshop/releases>）。爱发电与 B 站只在「关于」页作为赞助与联系入口出现，**从不作为下载渠道**。
+
+如果你花钱买到了这份工具，请立即退款并向平台投诉：作者没有、也不会出售它，任何收费下载、付费网盘、会员专享、付费整合包、收费群、代购、二手转卖、加密压缩包，都不是作者本人。
+
+**改包会当场报废**。发布包带有逐文件 SHA-256 清单与 Ed25519 签名（`app/runtime/manifest.json`），启动时校验；改动 `.pyp`、`engine.pak` 或 `index.html` 里任意一个字节，下次启动直接拒绝运行。「解包改个名字再发」这条路走不通。
+
+**每份副本带可追溯编号**。发布副本在「关于」页、生成的模组 `info.json`、以及日志里都带同一个 10 位编号，由购买者标识派生。谁流出去的，编号能指回谁。编号被抹掉同样会让签名校验失败。
+
+**窗口顶部与「关于」页常年写着作者名 RemonBo**。任何看不到这个名字、或写着别人的版本，都不是原版。
+
+发现倒卖可直接开 [issue](https://github.com/198agk/AoE2DEModWorkshop/issues) 举报，或在 B 站私信。
 
 <details>
 <summary>已知做不到什么</summary>
@@ -302,6 +332,26 @@ $env:AOE2MOD_AI_MODEL = 'gpt-4o-mini'
 每条的实测记录在 [RELEASE.md](RELEASE.md)。
 
 </details>
+
+---
+
+---
+
+## 隐私与联系
+
+**不联网、不上传、不遥测。** 改动写在本机 `.dat` 的副本上，卸载 = 删一个文件夹。
+
+会往外走的只有三处，都在你的操作下才会发生：
+
+| 什么时候 | 发到哪里 | 发什么 |
+| --- | --- | --- |
+| 「检查更新」/ 启动时查新版 | GitHub Releases | 版本号与平台，不带任何本机数据 |
+| 「线上工坊」登录后搜模组 | `ageofempires.com` | 你输入的搜索词与登录态 |
+| 你配了大模型接口并用角落助手 | 你自己填的那个端点 | 你那一句话 |
+
+**账号密码只存本机内存，不写盘、不存 cookie**，关掉工具即失效。AI 接口的密钥只存本机的一个用户文件里，不进仓库、不写进模组。
+
+**联系方式**：开 [issue](https://github.com/198agk/AoE2DEModWorkshop/issues)（推荐，能贴图能追踪），或 B 站私信 <https://space.bilibili.com/6978282>。报问题请带截图或录屏，说清在哪个页签、哪一步。群里流传的版本不代表这里。
 
 ---
 
