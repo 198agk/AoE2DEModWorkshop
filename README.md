@@ -20,7 +20,7 @@
 <p align="center">
   <a href="docs/教程.md"><b>📖 图文教程</b></a> ·
   <a href="docs/教程.html">网页版</a> ·
-  <a href="https://www.bilibili.com/opus/1275265241515556867">B 站专栏</a>
+  <a href="https://www.bilibili.com/opus/1279875150144077829">B 站专栏</a>
 </p>
 
 一款用于修改《帝国时代2决定版》数据模组的工具。本软件借 AI 协助开发，模型是 **Deepseek-V4.1-Flash**。
