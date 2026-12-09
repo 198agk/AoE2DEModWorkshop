@@ -289,7 +289,7 @@ $env:AOE2MOD_AI_MODEL = 'gpt-4o-mini'
 
 **第三方组件**：发布包里带的 CPython、bottle、pythonnet、pywebview、Tauri、WebView2、OpenSSL 等各自有自己的许可，逐条列在 [NOTICE](NOTICE)。MIT / BSD / Apache 类许可要求保留版权声明，**分发时必须连带 LICENSE 与 NOTICE 一起给出去**，删掉即为违约。
 
-**游戏素材**：本工具不分发《帝国时代 2：决定版》的任何素材、文本、图标与数据。它只读你本机已有的文件，那些内容的版权属于 Microsoft / World's Edge / Forgotten Empires。
+**游戏素材**：本工具不分发《帝国时代 2：决定版》的任何素材、文本与图标。它只读你本机已有的文件，那些内容的版权属于 Microsoft / World's Edge / Forgotten Empires。
 
 **商标**：本工具是非官方作品，与上述权利人无隶属、无授权、无背书关系。
 
