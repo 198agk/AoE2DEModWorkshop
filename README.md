@@ -10,10 +10,6 @@
 </p>
 
 <p align="center">
-  <b>用一句中文，改一份数据，生成一个能装进游戏的模组。</b>
-</p>
-
-<p align="center">
   <a href="#一主页"><img src="docs/screenshots/column/02-home.png" alt="模组工坊首页" width="88%"></a>
 </p>
 
